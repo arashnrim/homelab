@@ -1,6 +1,6 @@
 services:
   api:
-    image: ghcr.io/plastic-labs/honcho:v3.6.1@sha256:2ced1a958f14c128ddb05e68deb549f9281681e44595a7a3c34adebf5b432b16
+    image: ghcr.io/plastic-labs/honcho:v3.7.0@sha256:c504f51e124ee225634251b3c99cdb324667d0e7355982dad0cc7a9fb75d8b81
     container_name: honcho-app
     entrypoint: ["sh", "docker/entrypoint.sh"]
     depends_on:
@@ -33,7 +33,7 @@ services:
     restart: unless-stopped
 
   deriver:
-    image: ghcr.io/plastic-labs/honcho:v3.6.1@sha256:2ced1a958f14c128ddb05e68deb549f9281681e44595a7a3c34adebf5b432b16
+    image: ghcr.io/plastic-labs/honcho:v3.7.0@sha256:c504f51e124ee225634251b3c99cdb324667d0e7355982dad0cc7a9fb75d8b81
     container_name: honcho-deriver
     entrypoint: ["/app/.venv/bin/python", "-m", "src.deriver"]
     depends_on:
@@ -112,7 +112,7 @@ services:
       retries: 5
 
   redis:
-    image: docker.io/library/redis:8.2@sha256:b0b01167ff47bc3868e56a967895a26be4230891a1f42a78ab61cdd227accc8d
+    image: docker.io/library/redis:8.12@sha256:56a1737794e36c3ebe8a4544a8ab421af3ab1a6488fb2238aec228c404933fed
     container_name: honcho-redis
     restart: unless-stopped
     volumes:
