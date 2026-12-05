@@ -1,6 +1,6 @@
 services:
   app:
-    image: ghcr.io/bluewave-labs/checkmate:v4.2.0@sha256:7bc1f1bf3ee31fdcb2d78f3c20883b4f1f47cfff9f791aed812faf2a25f2fd1e
+    image: ghcr.io/bluewave-labs/checkmate:v4.2.1@sha256:19bc49fb8ee9baf6812d290687cf134d8a25a087e2d420758896fd928921f10f
     container_name: checkmate-app
     pull_policy: always
     restart: always
