@@ -1,6 +1,6 @@
 services:
   app:
-    image: yourls:1.10.6@sha256:4e5ec5cdc4be3470bf2a718a1b77c01525498c7b770119bd2a1ed669dd4c529a
+    image: yourls:1.10.6@sha256:4cba895921644f6d45cc9c84f062ffb65894aa3cc070c6fe0d2c244c38062dc5
     container_name: yourls-app
     restart: always
     depends_on:
@@ -11,7 +11,7 @@ services:
       - .env
 
   db:
-    image: mysql:26.10.0@sha256:9092489f49fb59c4ba6c1425c6a59f71f864f24bf4339a5a26b718adc7a8b343
+    image: mysql:26.10.0@sha256:144d9b5b956be348519c6f034d80eb62757c737a5b8991fb4e49bb941b28939d
     container_name: yourls-db
     hostname: mysql
     restart: always
