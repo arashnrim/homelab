@@ -112,7 +112,7 @@ services:
       retries: 5
 
   redis:
-    image: docker.io/library/redis:8.12@sha256:b80ef1faddf9f0770ea4ee3da03b9d826dc3e566d541a5ae6c833acf80307212
+    image: docker.io/library/redis:8.12@sha256:0bcd6f821eb9c2f05eb90b2442f3dde12785a76d006f57b1c524a2ced486ff96
     container_name: honcho-redis
     restart: unless-stopped
     volumes:
