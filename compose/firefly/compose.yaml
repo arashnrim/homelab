@@ -1,0 +1,51 @@
+services:
+  app:
+    image: fireflyiii/core:version-6.7.15@sha256:f394519b738e72e55ad4f99916f30d04c2668709501a7f4267b50288ffe8db37
+    hostname: app
+    container_name: firefly-app
+    stop_signal: SIGINT
+    restart: unless-stopped
+    volumes:
+      - upload:/var/www/html/storage/upload
+    env_file: .env
+    networks:
+      - firefly_iii
+    ports:
+      - "9010:8080"
+    depends_on:
+      - db
+
+  db:
+    image: mariadb:12.3.4@sha256:627879448e584e4483ca080e2278c504e222324a745185b4e313a4e9a5ae3bba
+    hostname: db
+    container_name: firefly-db
+    restart: unless-stopped
+    env_file: .db.env
+    networks:
+      - firefly_iii
+    volumes:
+      - db:/var/lib/mysql
+
+  cron:
+    image: alpine:3.25.0@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc
+    container_name: firefly-cron
+    restart: unless-stopped
+    env_file: .env
+    init: true
+    command: ["sh", "-c", "apk add tzdata && \
+      (ln -s /usr/share/zoneinfo/$$TZ /etc/localtime || true) && \
+      echo \"0 3 * * * wget -qO- http://app:8080/api/v1/cron/$$STATIC_CRON_TOKEN;echo\" \
+      | crontab - && \
+      exec crond -f -L /dev/stdout"]
+    networks:
+      - firefly_iii
+    depends_on:
+      - app
+
+volumes:
+  upload:
+  db:
+
+networks:
+  firefly_iii:
+    driver: bridge
