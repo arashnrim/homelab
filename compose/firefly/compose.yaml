@@ -20,7 +20,11 @@ services:
     hostname: db
     container_name: firefly-db
     restart: unless-stopped
-    env_file: .db.env
+    environment:
+      MYSQL_RANDOM_ROOT_PASSWORD: ${MYSQL_RANDOM_ROOT_PASSWORD}
+      MYSQL_USER: ${MYSQL_USER}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD}
+      MYSQL_DATABASE: ${MYSQL_DATABASE}
     networks:
       - firefly_iii
     volumes:
