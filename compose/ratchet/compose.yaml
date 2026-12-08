@@ -1,6 +1,6 @@
 services:
   app:
-    image: ghcr.io/arashnrim/ratchet:0.1.1@sha256:1968e42dd15bd05bcc39c485bcdf39de59adb18e529143bdbd4ed0453e0923bb
+    image: ghcr.io/arashnrim/ratchet:0.2.0@sha256:0ea0f7e623cb63ddc1c8cbe2f970a596c717331c5740ab9977a6500737caf0d3
     container_name: ratchet-app
     restart: always
     env_file:
