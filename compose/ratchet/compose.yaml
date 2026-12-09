@@ -5,3 +5,20 @@ services:
     restart: always
     env_file:
       - .env
+    volumes:
+      - /var/lib/ratchet:/var/lib/ratchet
+
+  gateway:
+      image: ghcr.io/drizzle-team/gateway:1.7.0@sha256:3f09490584ad97cb5fa6d2a7335b405b8ac96e3b17a427830930f4ff70fe3993
+      container_name: ratchet-gateway
+      ports:
+        - 4983:4983
+      environment:
+        - MASTERPASS=${GATEWAY_MASTERPASS}
+      volumes:
+        - gateway:/app
+        - /var/lib/ratchet:/var/lib/ratchet
+      restart: always
+
+volumes:
+  gateway:
