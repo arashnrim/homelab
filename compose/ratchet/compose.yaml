@@ -1,6 +1,6 @@
 services:
   app:
-    image: ghcr.io/arashnrim/ratchet/bot:0.2.1@sha256:50e666c44193ee329c6f4211cbcf4e31639a407d8d69049cca3ae37e40eede83
+    image: ghcr.io/arashnrim/ratchet/bot:0.3.0-alpha.1@sha256:56cc68e26be24942031b5b36e559b7a3d5adf0a6a9ea9a78fdb404b78a26878b
     container_name: ratchet-app
     restart: always
     env_file:
@@ -9,11 +9,13 @@ services:
       - /var/lib/ratchet:/var/lib/ratchet
   
   api:
-    image: ghcr.io/arashnrim/ratchet/api:0.2.1@sha256:4a286452d7b1a38821f1fccf9126d078a180d31fe4a63a9ba2dbb6c71807eb4a
+    image: ghcr.io/arashnrim/ratchet/api:0.3.0-alpha.1@sha256:a591ddbda19ec96da743585497878bde8583f9d975449f288dbc34c06a422dc7
     container_name: ratchet-api
     restart: unless-stopped
-    environment:
-      - PORT=${PORT:-3000}
+    ports:
+      - ${PORT:-3000}:3000
+    env_file:
+      - .env
     volumes:
       - /var/lib/ratchet:/var/lib/ratchet
 
@@ -22,8 +24,8 @@ services:
       container_name: ratchet-gateway
       ports:
         - 4983:4983
-      environment:
-        - MASTERPASS=${GATEWAY_MASTERPASS}
+      env_file:
+        - .env
       volumes:
         - gateway:/app
         - /var/lib/ratchet:/var/lib/ratchet
