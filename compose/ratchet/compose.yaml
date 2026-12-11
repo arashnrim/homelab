@@ -16,6 +16,8 @@ services:
       - ${API_PORT:-3000}:3000
     env_file:
       - .env
+    environment:
+      - PORT=${API_PORT:-3000}
     volumes:
       - /var/lib/ratchet:/var/lib/ratchet
 
