@@ -22,7 +22,7 @@ services:
       - /var/lib/ratchet:/var/lib/ratchet
 
   gateway:
-      image: ghcr.io/drizzle-team/gateway:1.7.0@sha256:3f09490584ad97cb5fa6d2a7335b405b8ac96e3b17a427830930f4ff70fe3993
+      image: ghcr.io/drizzle-team/gateway:1.8.0@sha256:aa4043b95d7668905415db777c20f7255eb80e469fc07d6c4a5a176eb6f572bb
       container_name: ratchet-gateway
       ports:
         - 4983:4983
