@@ -93,7 +93,7 @@ services:
     restart: unless-stopped
 
   database:
-    image: docker.io/pgvector/pgvector:pg15@sha256:e0b617fffc06dd37323ee99873c7a8683f19f1dce34633670262b0113ce32638
+    image: docker.io/pgvector/pgvector:pg15@sha256:a5d6858530e7969de86f546e075b1abb7fb875d002a7b3053154576ab7811a1a
     container_name: honcho-db
     restart: unless-stopped
     command: ["postgres", "-c", "max_connections=200"]
@@ -112,7 +112,7 @@ services:
       retries: 5
 
   redis:
-    image: docker.io/library/redis:8.12@sha256:0bcd6f821eb9c2f05eb90b2442f3dde12785a76d006f57b1c524a2ced486ff96
+    image: docker.io/library/redis:8.12@sha256:e490f9a6ba3361161b216cfd6f2fc4126c6e41d63b4c3611fb36dd3f14757030
     container_name: honcho-redis
     restart: unless-stopped
     volumes:
