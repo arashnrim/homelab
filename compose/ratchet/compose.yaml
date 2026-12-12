@@ -1,6 +1,6 @@
 services:
   app:
-    image: ghcr.io/arashnrim/ratchet/bot:0.3.0@sha256:56db4de5c0a76a856af55b731870d4bc37dcfd4ca43a89775b05b0d13d320f2d
+    image: ghcr.io/arashnrim/ratchet/bot:0.4.0@sha256:ee6113fd745d43a09fe8b66818cb1a9d1e9155dd3e0ef7a74328bdc40bd4e085
     container_name: ratchet-app
     restart: always
     env_file:
@@ -9,7 +9,7 @@ services:
       - /var/lib/ratchet:/var/lib/ratchet
   
   api:
-    image: ghcr.io/arashnrim/ratchet/api:0.3.0@sha256:7360c1603d446b6ff139eda6e167e50c7bc353b45d0f825ffa5f96b312f46131
+    image: ghcr.io/arashnrim/ratchet/api:0.4.0@sha256:a008935befcaebf702a01acc64520e7b7435d802f74d2fd383c69a69a7d6719c
     container_name: ratchet-api
     restart: unless-stopped
     ports:
