@@ -26,6 +26,12 @@
       "matchUpdateTypes": ["minor", "patch"]
     },
     {
+      "description": "SearXNG tags are YYYY.M.D-<commit>; ignore the commit hash so it isn't treated as a compatibility suffix",
+      "matchDatasources": ["docker"],
+      "matchPackageNames": ["searxng/searxng"],
+      "versioning": "regex:^(?<major>\\d{4})\\.(?<minor>\\d{1,2})\\.(?<patch>\\d{1,2})-[0-9a-f]+$"
+    },
+    {
       "matchDatasources": ["docker"],
       "matchCurrentValue": "/^latest$/",
       "enabled": false

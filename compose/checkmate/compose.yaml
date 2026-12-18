@@ -15,7 +15,7 @@ services:
     container_name: checkmate-db
     hostname: mongodb
     restart: always
-    command: ["mongod", "--quiet", "--bind_ip_all"]
+    command: ["mongod", "--quiet", "--bind_ip_all", "--wiredTigerCacheSizeGB", "0.25"]
     volumes:
       - data:/data/db
     healthcheck:
