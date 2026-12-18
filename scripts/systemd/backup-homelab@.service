@@ -1,0 +1,27 @@
+# Runs backup-homelab once, as the user named after the "@".
+#
+# Template unit: the instance name is the user to run as, whose ~/.local/bin holds the
+# script and whose ~/.config holds its config (and rclone's). That user needs passwordless
+# sudo for docker, unless it is in the docker group.
+#
+# Install (see scripts/README.md):
+#   sudo cp backup-homelab@.service backup-homelab@.timer /etc/systemd/system/
+#   sudo systemctl daemon-reload
+#   sudo systemctl start backup-homelab@<user>.service        # one run now, to test
+#   sudo systemctl enable --now backup-homelab@<user>.timer   # then schedule it
+# Logs: journalctl -u backup-homelab@<user>
+
+[Unit]
+Description=Back up Docker services and configs (backup-homelab, as %i)
+Wants=network-online.target
+After=network-online.target docker.service
+
+[Service]
+Type=oneshot
+User=%i
+ExecStart=/home/%i/.local/bin/backup-homelab
+SyslogIdentifier=backup-homelab
+# Stay out of the way of the services being backed up.
+Nice=10
+IOSchedulingClass=idle
+TimeoutStartSec=3h

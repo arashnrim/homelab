@@ -1,0 +1,28 @@
+# backup-paperless config. Copy to ~/.config/backup-paperless/config and edit.
+# It is sourced by bash, so use shell syntax. See `backup-paperless --help`.
+
+# Where the export goes: an rclone remote and path, or a local path. Required.
+# The current export lands in $DEST/Latest; files it replaces or deletes move to
+# $DEST/<YYYY-MM-DD> (set DATED_VERSIONS=0 to just mirror).
+DEST="backup-server:/srv/paperless"
+DATED_VERSIONS=1
+
+# Name of the Paperless container, and its export directory inside the container.
+CONTAINER="paperless"
+CONTAINER_EXPORT_DIR="/usr/src/paperless/export"
+
+# The same export directory on the host. Leave empty to read it from the container's mounts.
+EXPORT_DIR=""
+
+# Extra document_exporter flags, e.g. remove files of documents deleted in Paperless.
+EXPORTER_ARGS=()
+# EXPORTER_ARGS=(--delete)
+
+# Extra rclone flags, e.g. bandwidth limits.
+RCLONE_FLAGS=()
+# RCLONE_FLAGS=(--bwlimit 20M)
+
+# Append all output to a file. Needed under launchd on macOS, which keeps none; not needed
+# under systemd. Dry runs always print to the terminal.
+LOG_FILE=""
+# LOG_FILE="$HOME/Library/Logs/backup-paperless/backup-paperless.log"

@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  launchd job for backup-homelab on macOS: Tuesdays and Saturdays at 22:30, in the Mac's
+  local time zone. Runs ~/.local/bin/backup-homelab.
+
+  launchd cannot expand $HOME in log paths, so set LOG_FILE in the config to keep a log, e.g.
+    LOG_FILE="$HOME/Library/Logs/backup-homelab/backup-homelab.log"
+  (The command below is kept short on purpose: a line break inside it would break it.)
+
+  Install (see scripts/README.md):
+    cp local.backup-homelab.plist ~/Library/LaunchAgents/
+    launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/local.backup-homelab.plist
+    launchctl kickstart gui/$(id -u)/local.backup-homelab     # one run now, to test
+
+  A user agent runs only while you are logged in; a run missed while the Mac slept happens
+  when it wakes.
+-->
+<plist version="1.0">
+    <dict>
+        <key>Label</key>
+        <string>local.backup-homelab</string>
+        <key>ProgramArguments</key>
+        <array>
+            <string>/bin/sh</string>
+            <string>-c</string>
+            <string>exec "$HOME/.local/bin/backup-homelab"</string>
+        </array>
+        <key>StartCalendarInterval</key>
+        <array>
+            <dict>
+                <key>Weekday</key>
+                <integer>2</integer>
+                <key>Hour</key>
+                <integer>22</integer>
+                <key>Minute</key>
+                <integer>30</integer>
+            </dict>
+            <dict>
+                <key>Weekday</key>
+                <integer>6</integer>
+                <key>Hour</key>
+                <integer>22</integer>
+                <key>Minute</key>
+                <integer>30</integer>
+            </dict>
+        </array>
+        <key>StandardInPath</key>
+        <string>/dev/null</string>
+    </dict>
+</plist>

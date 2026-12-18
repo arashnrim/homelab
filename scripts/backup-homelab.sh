@@ -1,168 +1,410 @@
-#!/bin/bash
+#!/usr/bin/env bash
+#
+# backup-homelab: non-interactive backups of the Docker services on one host.
+# Install it on your PATH without the extension, e.g. ~/.local/bin/backup-homelab.
+#
+# What it captures:
+#   - Database dumps from running database containers, taken while they run:
+#       Postgres (pg_dumpall), MariaDB/MySQL (mariadb-dump/mysqldump --single-transaction),
+#       MongoDB (mongodump --archive --gzip). Credentials are read from the container's
+#       own environment *inside* the container, so they never pass through this script.
+#     The data directories of those containers are not archived (the dump replaces them).
+#   - Every other Docker volume and bind mount of every container (running or stopped),
+#     minus caches (Redis/Valkey) and anything excluded in the config.
+#     SQLite files found inside are copied with sqlite's online `.backup` and stored in
+#     place of the live files, so the archive is consistent and a plain `tar -x` restores it.
+#   - EXTRA_PATHS from the config (directories only).
+#   - Container metadata (docker ps / inspect / volume ls) for reference when restoring.
+#
+# Output: $STAGING/<YYYY-MM-DD_HHMMSS>/{db,volumes,paths,meta}/ plus manifest.tsv, then
+# copied with rclone to $DEST/<host>/<YYYY-MM-DD_HHMMSS>/. Old runs are pruned only after
+# a fully successful run.
+#
+# Runs on Linux and macOS (bash 3.2+). Needs: docker, rclone (if DEST is set), zstd
+# (optional on the host; falls back to the helper image).
+#
+# Usage: backup-homelab [--dry-run] [--no-upload] [--only PATTERN] [--config FILE]
+#
+# Exit codes: 0 = all good, 1 = some items failed (see manifest.tsv), 2 = could not run.
 
-# Sources any environment variables from .env file if it exists
-if [ -f .env ]; then
-    source .env
-fi
-
-###
-# Docker volumes
-###
-
-# Get list of non-dangling Docker volumes
-volumes=$(sudo docker volume ls -f dangling=false -q)
-
-echo "[i] Retrieved $(echo "$volumes" | wc -l) volumes. Backing up into ./volumes..."
-
-# Creates /volumes directory if it doesn't exist
-mkdir -p ./volumes
-
-# Read and process each volume
-while IFS= read -r volume; do
-    if sudo docker run --rm -v "${volume}":/volume:ro -v "$(pwd)/volumes":/backup alpine tar czf /backup/"${volume}".tar.gz -C /volume .; then
-        echo "[✓] Successfully backed up volume ${volume} to ./volumes/${volume}.tar.gz."
-    else
-        echo "[✗] Failed to backup volume ${volume}."
-    fi
-done <<< "$volumes"
-
-# Dump list of volumes to a text file
-echo "$volumes" > ./volumes/volume_list.txt
-
-###
-# Docker bind mounts
-###
-
-# Gets bind mount volumes
-bind_mounts=$(sudo docker ps -q | xargs -r sudo docker inspect --format '{{ range .Mounts }}{{ if eq .Type "bind" }}{{ printf "%s\n" .Source }}{{ end }}{{ end }}' | sort -u)
-
-# Filter bind mounts to only include those in /etc/
-bind_mounts=$(echo "$bind_mounts" | grep '^/etc/')
-
-echo -e "\n[i] Retrieved $(echo "$bind_mounts" | wc -l) bind mounts. Backing up into ./bind_mounts..."
-
-# Creates /bind_mounts directory if it doesn't exist
-mkdir -p ./bind_mounts
-
-# Read and process each bind mount
-while IFS= read -r bind_mount; do
-    base_name=$(basename "$bind_mount")
-    safe_name=${bind_mount#/}
-    safe_name=${safe_name//\//_}
-    temp_dir="./bind_mount_backup_$$"
-
-    # Create temporary directory and copy bind mount contents
-    if ! sudo mkdir -p "${temp_dir}" || ! sudo cp -a "${bind_mount}" "${temp_dir}/${base_name}"; then
-        echo "[✗] Failed to copy bind mount ${bind_mount}."
-        sudo rm -rf "${temp_dir}"
-        continue
-    fi
-
-    # Create original_location.txt file
-    if ! echo "${bind_mount}" | sudo tee "${temp_dir}/${base_name}/original_location.txt" > /dev/null; then
-        echo "[✗] Failed to create original_location.txt for ${bind_mount}."
-        sudo rm -rf "${temp_dir}"
-        continue
-    fi
-
-    # Archive the bind mount with metadata
-    if sudo tar czf "./bind_mounts/${safe_name}.tar.gz" -C "${temp_dir}" "${base_name}"; then
-        echo "[✓] Successfully backed up bind mount ${bind_mount} to ./bind_mounts/${safe_name}.tar.gz."
-    else
-        echo "[✗] Failed to backup bind mount ${bind_mount}."
-    fi
-
-    # Cleanup temporary directory
-    sudo rm -rf "${temp_dir}"
-done <<< "$bind_mounts"
+set -uo pipefail
+umask 077
+export PATH="/opt/homebrew/bin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:$PATH"
 
 ###
-# Manual back-up locations
+# Defaults (override in the config file)
 ###
 
-echo -e "\n[i] Backing up manual locations (hint: edit manual_backups array in the script)..."
+HOST=$(hostname -s)
+STAGING="$HOME/.local/state/homelab-backup"
+DEST=""            # rclone destination root, e.g. "backup-server:/srv/backups" or "/srv/backups"; empty = keep local only
+KEEP_DAYS=14       # prune runs older than this many days...
+KEEP_MIN=3         # ...but always keep at least this many runs
+KEEP_LOCAL=1       # runs to keep in $STAGING after a successful upload
+EXTRA_PATHS=()     # extra directories to archive, e.g. (/path/to/config /path/to/data)
+EXCLUDE_PATHS=()   # bind-mount sources to skip; shell globs, e.g. ("/path/to/big/media" "/path/to/share/*")
+EXCLUDE_VOLUMES=() # volume names to skip; shell globs, e.g. ("*model-cache*")
+EXCLUDE_WITHIN=()  # sub-paths to skip inside one item, as "item:relative/path"; item is a volume name
+                   # or a directory as listed by --dry-run, e.g. ("app_data:cache" "/path/to/dir:tmp")
+RCLONE_FLAGS=()    # extra flags for rclone
+LOG_FILE=""        # append all output to this file (for schedulers that do not capture it, e.g. launchd)
+DOCKER=""        # docker command; default: "docker" as root/macOS, "sudo docker" otherwise
+HELPER_IMAGE="homelab-backup-helper:1"
+HELPER_BASE="alpine:3"
 
-# Array of manual backup locations
-manual_backups=(
-    "/etc/caddy/Caddyfile"
-)
+# Always skipped: kernel/runtime paths and sockets that are not data.
+BUILTIN_EXCLUDE_PATHS=(/proc /proc/* /sys /sys/* /dev /dev/* /run /run/* /var/run /var/run/*
+    /etc/localtime /etc/timezone /etc/hostname /etc/hosts /etc/resolv.conf)
 
-mkdir -p ./manual
+###
+# Arguments and config
+###
 
-# Process each manual backup location
-for file in "${manual_backups[@]}"; do
-    if [ -f "$file" ]; then
-        safe_name=${file#/}
-        safe_name=${safe_name//\//_}
-        backup_dir="./manual/${safe_name}_backup"
+DRY_RUN=0
+UPLOAD=1
+ONLY=""
+CONFIG="${HOMELAB_BACKUP_CONFIG:-}"
 
-        # Create directory structure
-        if ! mkdir -p "${backup_dir}"; then
-            echo "[✗] Failed to create backup directory for $file."
-            continue
-        fi
+usage() { sed -n '2,/^$/s/^# \{0,1\}//p' "$0"; }
 
-        # Copy the file into the backup directory
-        if ! sudo cp -a "$file" "${backup_dir}/"; then
-            echo "[✗] Failed to copy $file."
-            rm -rf "${backup_dir}"
-            continue
-        fi
-
-        # Create original_location.txt with the original path
-        if ! echo "$file" > "${backup_dir}/original_location.txt"; then
-            echo "[✗] Failed to create original_location.txt for $file."
-            rm -rf "${backup_dir}"
-            continue
-        fi
-
-        # Archive the directory
-        if tar czf "./manual/${safe_name}.tar.gz" -C "./manual" "${safe_name}_backup"; then
-            echo "[✓] Successfully backed up $file to ./manual/${safe_name}.tar.gz."
-        else
-            echo "[✗] Failed to backup $file."
-        fi
-
-        # Cleanup backup directory
-        rm -rf "${backup_dir}"
-    else
-        echo "[i] $file does not exist. Skipping."
-    fi
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --dry-run) DRY_RUN=1 ;;
+        --no-upload) UPLOAD=0 ;;
+        --only) ONLY="${2:?--only needs a pattern}"; shift ;;
+        --config) CONFIG="${2:?--config needs a file}"; shift ;;
+        -h|--help) usage; exit 0 ;;
+        *) echo "Unknown argument: $1" >&2; usage >&2; exit 2 ;;
+    esac
+    shift
 done
 
-###
-# Conclusion
-###
-
-mkdir -p "./$(hostname -s)_backup"
-cp -r ./volumes ./bind_mounts ./manual "./$(hostname -s)_backup/"
-
-current_date=$(date +"%Y-%m-%d_%H-%M-%S")
-tar czf "./$(hostname -s)_backup_${current_date}.tar.gz" "./$(hostname -s)_backup/"
-rm -rf "./$(hostname -s)_backup/"
-
-echo -e "\n[i] Backup process completed."
-
-###
-# Optional: Back up to HDD
-###
-
-read -r -p "[?] Back up to HDD? (y/N): " backup_to_hdd
-
-if [[ "$backup_to_hdd" =~ ^[Yy]$ ]]; then
-    if [[ -z "${BACKUP_LOCATION:-}" ]]; then
-        echo "[✗] BACKUP_LOCATION is not set. Aborting HDD backup."
-    else
-        echo "[i] Starting backup to HDD..."
-        
-        if scp "./$(hostname -s)_backup_${current_date}.tar.gz" "${BACKUP_LOCATION}/"; then
-            echo "[✓] Successfully backed up to HDD."
-        else
-            echo "[✗] Failed to back up to HDD."
-        fi
-
-        rm "./$(hostname -s)_backup_${current_date}.tar.gz"
-    fi
-else
-    echo "[i] Skipping backup to HDD."
+if [ -z "$CONFIG" ]; then
+    for f in "$HOME/.config/homelab-backup/config" /etc/homelab-backup.conf; do
+        if [ -f "$f" ]; then CONFIG="$f"; break; fi
+    done
 fi
+if [ -n "$CONFIG" ]; then
+    # shellcheck source=/dev/null
+    . "$CONFIG" || { echo "Could not read config $CONFIG" >&2; exit 2; }
+fi
+
+# Interactive dry runs stay on the terminal; everything else goes to LOG_FILE if set.
+if [ -n "$LOG_FILE" ] && [ "$DRY_RUN" -eq 0 ]; then
+    mkdir -p "$(dirname "$LOG_FILE")" && exec >> "$LOG_FILE" 2>&1
+fi
+
+if [ -z "$DOCKER" ]; then
+    if [ "$(uname -s)" = Linux ] && [ "$(id -u)" -ne 0 ]; then DOCKER="sudo docker"; else DOCKER="docker"; fi
+fi
+
+###
+# Helpers
+###
+
+log() { printf '%s [%s] %s\n' "$(date '+%F %T')" "$HOST" "$*"; }
+d() { $DOCKER "$@"; }
+
+FAILED=0
+STAMP=$(date +%Y-%m-%d_%H%M%S)
+OUT="$STAGING/$STAMP"
+MANIFEST="$OUT/manifest.tsv"
+
+record() { # status kind name file
+    local bytes=0
+    [ -f "$OUT/$4" ] && bytes=$(wc -c < "$OUT/$4" | tr -d ' ')
+    printf '%s\t%s\t%s\t%s\t%s\n' "$1" "$2" "$3" "$4" "$bytes" >> "$MANIFEST"
+    if [ "$1" = ok ]; then log "[✓] $2 $3 -> $4 ($bytes bytes)"; else FAILED=1; log "[✗] $2 $3: $1"; fi
+}
+
+matches_any() { # value pattern...
+    local v="$1" p; shift
+    for p in "$@"; do
+        # shellcheck disable=SC2254
+        case "$v" in $p) return 0 ;; esac
+    done
+    return 1
+}
+
+wanted() { [ -z "$ONLY" ] || matches_any "$1" "*${ONLY}*"; }
+
+safe_name() { printf '%s' "$1" | sed 's|^/||; s|[^A-Za-z0-9._-]|_|g'; }
+
+if command -v zstd >/dev/null 2>&1; then
+    compress() { zstd -q -T0 -6; }
+    test_zst() { zstd -q -t "$1"; }
+    zstd_tail() { zstd -dc "$1" | tail -c 2000; }
+else
+    compress() { d run --rm -i "$HELPER_IMAGE" zstd -q -T0 -6; }
+    test_zst() { d run --rm -i "$HELPER_IMAGE" zstd -q -t < "$1"; }
+    zstd_tail() { d run --rm -i "$HELPER_IMAGE" sh -c 'zstd -dc | tail -c 2000' < "$1"; }
+fi
+
+ensure_helper() {
+    d image inspect "$HELPER_IMAGE" >/dev/null 2>&1 && return 0
+    log "[i] Building helper image $HELPER_IMAGE from $HELPER_BASE"
+    printf 'FROM %s\nRUN apk add --no-cache sqlite tar zstd\n' "$HELPER_BASE" | d build -q -t "$HELPER_IMAGE" - >/dev/null
+}
+
+db_kind() { # image -> pg|mysql|mongo|""
+    case "$1" in
+        *postgres*|*pgvector*|*postgis*|*timescale*) echo pg ;;
+        *mariadb*|*mysql*) echo mysql ;;
+        *mongo*) echo mongo ;;
+        *) echo "" ;;
+    esac
+}
+
+is_cache() { case "$1" in *redis*|*valkey*|*memcached*|*keydb*) return 0 ;; esac; return 1; }
+
+###
+# Dumps (all run inside the database container)
+###
+
+# shellcheck disable=SC2016
+PG_DUMP='exec pg_dumpall -U "${POSTGRES_USER:-postgres}" --clean --if-exists'
+
+# Root if the container knows the root password, otherwise the app user and its database.
+# The password goes into a temporary option file inside the container, not onto a command line.
+# shellcheck disable=SC2016
+MYSQL_DUMP='
+set -u
+P="${MYSQL_ROOT_PASSWORD:-${MARIADB_ROOT_PASSWORD:-}}"
+if [ -n "$P" ]; then U=root; SCOPE="--all-databases"
+else U="${MYSQL_USER:-${MARIADB_USER:-}}"; P="${MYSQL_PASSWORD:-${MARIADB_PASSWORD:-}}"
+     SCOPE="--databases ${MYSQL_DATABASE:-${MARIADB_DATABASE:-}}"; fi
+DUMP=$(command -v mariadb-dump || command -v mysqldump) || { echo "no dump tool" >&2; exit 1; }
+CNF=$(mktemp); chmod 600 "$CNF"
+printf "[client]\nuser=%s\npassword=%s\n" "$U" "$P" > "$CNF"
+"$DUMP" --defaults-extra-file="$CNF" --single-transaction --routines --events --triggers $SCOPE
+RC=$?; rm -f "$CNF"; exit $RC'
+
+# The password goes into a temporary --config file inside the container.
+# shellcheck disable=SC2016
+MONGO_DUMP='
+set -u
+if [ -n "${MONGO_INITDB_ROOT_USERNAME:-}" ]; then
+    CFG=$(mktemp); chmod 600 "$CFG"
+    printf "password: '\''%s'\''\n" "$(printf %s "$MONGO_INITDB_ROOT_PASSWORD" | sed "s/'\''/'\'''\''/g")" > "$CFG"
+    mongodump --quiet --archive --gzip --config="$CFG" -u "$MONGO_INITDB_ROOT_USERNAME" --authenticationDatabase admin
+    RC=$?; rm -f "$CFG"; exit $RC
+fi
+exec mongodump --quiet --archive --gzip'
+
+dump_db() { # container kind
+    local c="$1" kind="$2" file rc ok
+    case "$kind" in
+        pg)    file="db/$c.pg.sql.zst";       d exec "$c" sh -c "$PG_DUMP"    | compress > "$OUT/$file" ;;
+        mysql) file="db/$c.mysql.sql.zst";    d exec "$c" sh -c "$MYSQL_DUMP" | compress > "$OUT/$file" ;;
+        mongo) file="db/$c.mongo.archive.gz"; d exec "$c" sh -c "$MONGO_DUMP" > "$OUT/$file" ;;
+    esac
+    rc=$?
+    if [ $rc -ne 0 ]; then record "dump exited $rc" db "$c" "$file"; return; fi
+    case "$kind" in
+        pg)    test_zst "$OUT/$file" && zstd_tail "$OUT/$file" | grep -q 'PostgreSQL database cluster dump complete' ;;
+        mysql) test_zst "$OUT/$file" && zstd_tail "$OUT/$file" | grep -q 'Dump completed' ;;
+        mongo) gzip -t "$OUT/$file" ;;
+    esac
+    ok=$?
+    if [ $ok -eq 0 ]; then record ok db "$c" "$file"; else record "verification failed (truncated dump?)" db "$c" "$file"; fi
+}
+
+###
+# Archives (volumes and directories), made inside the helper container
+###
+
+# /src is the source. SQLite files get an online `.backup` copy; the live file and its
+# -wal/-shm/-journal are excluded and the copy is added at the same path instead.
+# GNU tar exit 1 ("file changed as we read it") is a warning, not a failure.
+# shellcheck disable=SC2016
+ARCHIVE='
+set -u
+mkdir -p /tmp/sq; : > /tmp/excl; : > /tmp/sqlist
+# EXCLUDE_WITHIN entries for this item arrive as relative paths, one per line.
+printf "%s\n" "${HB_EXCLUDE:-}" | while IFS= read -r x; do x=${x#./}; x=${x%/}; [ -n "$x" ] && printf "./%s\n" "$x"; done > /tmp/within
+cat /tmp/within >> /tmp/excl
+find /src -xdev -type f \( -name "*.db" -o -name "*.sqlite" -o -name "*.sqlite3" \) -size +0 2>/dev/null > /tmp/cands
+while IFS= read -r f; do
+    [ "$(head -c 15 "$f" 2>/dev/null)" = "SQLite format 3" ] || continue
+    rel=${f#/src/}
+    skip=0
+    while IFS= read -r x; do x=${x#./}; case "$rel" in "$x"|"$x"/*) skip=1 ;; esac; done < /tmp/within
+    [ "$skip" -eq 0 ] || continue
+    mkdir -p "/tmp/sq/$(dirname "$rel")"
+    if sqlite3 "$f" ".timeout 20000" ".backup \"/tmp/sq/$rel\"" 2>/tmp/err \
+       && [ "$(sqlite3 "/tmp/sq/$rel" "PRAGMA quick_check;" 2>&1)" = ok ]; then
+        chown "$(stat -c %u:%g "$f")" "/tmp/sq/$rel"; chmod "$(stat -c %a "$f")" "/tmp/sq/$rel"; touch -r "$f" "/tmp/sq/$rel"
+        printf "./%s\n./%s-wal\n./%s-shm\n./%s-journal\n" "$rel" "$rel" "$rel" "$rel" >> /tmp/excl
+        printf "%s\n" "$rel" >> /tmp/sqlist
+        echo "    sqlite: consistent copy of $rel" >&2
+    else
+        rm -f "/tmp/sq/$rel"
+        echo "    sqlite: could not copy $rel, archiving the live file instead: $(cat /tmp/err)" >&2
+    fi
+done < /tmp/cands
+{ tar -C /src --numeric-owner --anchored --no-wildcards -X /tmp/excl -cf - . -C /tmp/sq -T /tmp/sqlist
+  echo $? > /tmp/tarrc; } | zstd -q -T0 -6 || exit 1
+rc=$(cat /tmp/tarrc)
+[ "$rc" -le 1 ] || { echo "    tar exited $rc" >&2; exit "$rc"; }
+[ "$rc" -eq 0 ] || echo "    tar: some files changed while being read (normal for live data)" >&2
+exit 0'
+
+within_for() { # item -> its EXCLUDE_WITHIN relative paths, one per line
+    local e
+    for e in ${EXCLUDE_WITHIN[@]+"${EXCLUDE_WITHIN[@]}"}; do
+        [ "${e%%:*}" = "$1" ] && printf '%s\n' "${e#*:}"
+    done
+    return 0
+}
+
+archive() { # kind(volume|path) source file
+    local kind="$1" src="$2" file="$3" rc
+    d run --rm --network none -e HB_EXCLUDE="$(within_for "$src")" -v "$src:/src" "$HELPER_IMAGE" sh -c "$ARCHIVE" > "$OUT/$file"
+    rc=$?
+    if [ $rc -ne 0 ]; then record "archive exited $rc" "$kind" "$src" "$file"; return; fi
+    if test_zst "$OUT/$file"; then record ok "$kind" "$src" "$file"; else record "verification failed" "$kind" "$src" "$file"; fi
+}
+
+###
+# Discovery
+###
+
+WORK=$(mktemp -d "${TMPDIR:-/tmp}/homelab-backup.XXXXXX")
+LOCK="$STAGING/.lock"
+
+cleanup() {
+    rm -rf "$WORK"
+    if [ -f "$LOCK/pid" ] && [ "$(cat "$LOCK/pid")" = "$$" ]; then rm -rf "$LOCK"; fi
+}
+trap cleanup EXIT
+
+d info >/dev/null 2>&1 || { log "[✗] Docker is not reachable with '$DOCKER'"; exit 2; }
+
+: > "$WORK/dbs"; : > "$WORK/volumes"; : > "$WORK/paths"
+for id in $(d ps -aq); do
+    info=$(d inspect -f '{{.Name}}|{{.Config.Image}}|{{.State.Running}}' "$id") || continue
+    name=${info%%|*}; name=${name#/}; rest=${info#*|}; image=${rest%%|*}; running=${rest##*|}
+    kind=$(db_kind "$image")
+    if [ -n "$kind" ] && [ "$running" = true ]; then
+        printf '%s|%s\n' "$name" "$kind" >> "$WORK/dbs"
+        continue # its data directory is covered by the dump
+    fi
+    is_cache "$image" && continue
+    d inspect -f '{{range .Mounts}}{{printf "%s|%s|%s\n" .Type .Name .Source}}{{end}}' "$id" |
+    while IFS='|' read -r type vname source; do
+        case "$type" in
+            volume) printf '%s\n' "$vname" >> "$WORK/volumes" ;;
+            bind)   printf '%s\n' "$source" >> "$WORK/paths" ;;
+        esac
+    done
+done
+for p in ${EXTRA_PATHS[@]+"${EXTRA_PATHS[@]}"}; do printf '%s\n' "$p" >> "$WORK/paths"; done
+
+is_dir() { if [ "$DOCKER" = docker ] || [ "$(id -u)" -eq 0 ]; then [ -d "$1" ]; else sudo test -d "$1"; fi; }
+
+# Volumes: unique, minus excludes.
+sort -u "$WORK/volumes" | while IFS= read -r v; do
+    [ -n "$v" ] || continue
+    matches_any "$v" ${EXCLUDE_VOLUMES[@]+"${EXCLUDE_VOLUMES[@]}"} && continue
+    wanted "$v" && printf '%s\n' "$v"
+done > "$WORK/volumes.final"
+
+# Paths: directories only, minus excludes, minus anything inside another path already kept.
+sort -u "$WORK/paths" | while IFS= read -r p; do
+    [ -n "$p" ] || continue
+    p=${p%/}
+    matches_any "$p" "${BUILTIN_EXCLUDE_PATHS[@]}" ${EXCLUDE_PATHS[@]+"${EXCLUDE_PATHS[@]}"} && continue
+    is_dir "$p" && printf '%s\n' "$p"
+done | sort | awk 'last == "" || index($0, last "/") != 1 { print; last = $0 }' |
+while IFS= read -r p; do wanted "$p" && printf '%s\n' "$p"; done > "$WORK/paths.final"
+
+sort -u "$WORK/dbs" | while IFS= read -r line; do wanted "${line%%|*}" && printf '%s\n' "$line"; done > "$WORK/dbs.final"
+
+count() { wc -l < "$1" | tr -d ' '; }
+log "[i] Plan: $(count "$WORK/dbs.final") database dumps, $(count "$WORK/volumes.final") volumes, $(count "$WORK/paths.final") directories"
+if [ "$DRY_RUN" -eq 1 ]; then
+    # Show each item with its size on disk (before compression), so a first run on a new
+    # host does not accidentally include a large media library or file share.
+    ensure_helper || { log "[✗] Could not build helper image"; exit 2; }
+    size_of() { d run --rm --network none -v "$1:/src:ro" "$HELPER_IMAGE" du -sh /src 2>/dev/null | cut -f1; }
+    while IFS='|' read -r c kind; do printf '  %-7s %8s  %s (%s)\n' dump "-" "$c" "$kind"; done < "$WORK/dbs.final"
+    skips() { local w; w=$(within_for "$1" | tr '\n' ' ' | sed 's/ $//'); [ -z "$w" ] || printf '  (size includes skipped: %s)' "$w"; }
+    while IFS= read -r v; do printf '  %-7s %8s  %s%s\n' volume "$(size_of "$v")" "$v" "$(skips "$v")"; done < "$WORK/volumes.final"
+    while IFS= read -r p; do printf '  %-7s %8s  %s%s\n' path "$(size_of "$p")" "$p" "$(skips "$p")"; done < "$WORK/paths.final"
+    log "[i] Destination: ${DEST:-<local only>}/$HOST/$STAMP (dry run, no backup written)"
+    exit 0
+fi
+
+###
+# Run
+###
+
+mkdir -p "$STAGING"
+if ! mkdir "$LOCK" 2>/dev/null; then
+    if [ -f "$LOCK/pid" ] && kill -0 "$(cat "$LOCK/pid")" 2>/dev/null; then
+        log "[✗] Another backup is running (pid $(cat "$LOCK/pid"))"; exit 2
+    fi
+    log "[!] Removing stale lock"; rm -rf "$LOCK"; mkdir "$LOCK" || exit 2
+fi
+echo $$ > "$LOCK/pid"
+
+ensure_helper || { log "[✗] Could not build helper image"; exit 2; }
+mkdir -p "$OUT/db" "$OUT/volumes" "$OUT/paths" "$OUT/meta"
+printf 'status\tkind\tname\tfile\tbytes\n' > "$MANIFEST"
+log "[i] Writing to $OUT"
+
+while IFS='|' read -r c kind; do dump_db "$c" "$kind"; done < "$WORK/dbs.final"
+while IFS= read -r v; do archive volume "$v" "volumes/$(safe_name "$v").tar.zst"; done < "$WORK/volumes.final"
+while IFS= read -r p; do archive path "$p" "paths/$(safe_name "$p").tar.zst"; done < "$WORK/paths.final"
+
+# Reference material for restores. Note: inspect output includes container environment (secrets).
+d ps -a --format '{{.Names}}\t{{.Image}}\t{{.Status}}\t{{.Label "com.docker.compose.project.working_dir"}}' > "$OUT/meta/containers.tsv"
+# shellcheck disable=SC2046
+d inspect $(d ps -aq) > "$OUT/meta/inspect.json" 2>/dev/null
+d volume ls > "$OUT/meta/volumes.txt"
+{ echo "host=$HOST"; echo "stamp=$STAMP"; echo "script_version=2"; d version --format 'docker={{.Server.Version}}'; } > "$OUT/meta/info.txt"
+
+log "[i] Local snapshot: $(du -sh "$OUT" | cut -f1)"
+
+###
+# Upload and retention
+###
+
+prune() { # list-function delete-function: keeps KEEP_MIN newest, deletes the rest older than KEEP_DAYS
+    local cutoff
+    cutoff=$(date -d "-$KEEP_DAYS days" +%Y-%m-%d 2>/dev/null || date -v-"$KEEP_DAYS"d +%Y-%m-%d)
+    $1 | grep -E '^[0-9]{4}-[0-9]{2}-[0-9]{2}_[0-9]{6}$' | sort -r | tail -n +$((KEEP_MIN + 1)) |
+    while IFS= read -r run; do
+        if [ "${run%%_*}" \< "$cutoff" ]; then log "[i] Pruning $run"; $2 "$run"; fi
+    done
+}
+
+list_remote() { rclone lsf --dirs-only ${RCLONE_FLAGS[@]+"${RCLONE_FLAGS[@]}"} "$DEST/$HOST" | sed 's|/$||'; }
+delete_remote() { rclone purge ${RCLONE_FLAGS[@]+"${RCLONE_FLAGS[@]}"} "$DEST/$HOST/$1"; }
+list_local() { ls -1 "$STAGING"; }
+delete_local() { rm -rf "${STAGING:?}/$1"; }
+
+UPLOADED=0
+if [ -n "$DEST" ] && [ "$UPLOAD" -eq 1 ]; then
+    if rclone copy ${RCLONE_FLAGS[@]+"${RCLONE_FLAGS[@]}"} "$OUT" "$DEST/$HOST/$STAMP"; then
+        UPLOADED=1; log "[✓] Copied to $DEST/$HOST/$STAMP"
+    else
+        FAILED=1; log "[✗] Copy to $DEST/$HOST/$STAMP failed; snapshot kept in $OUT"
+    fi
+fi
+
+if [ "$FAILED" -eq 0 ]; then
+    if [ "$UPLOADED" -eq 1 ]; then
+        prune list_remote delete_remote
+        # Locally keep only the newest KEEP_LOCAL runs.
+        list_local | grep -E '^[0-9]{4}-[0-9]{2}-[0-9]{2}_[0-9]{6}$' | sort -r | tail -n +$((KEEP_LOCAL + 1)) |
+        while IFS= read -r run; do delete_local "$run"; done
+    elif [ -z "$DEST" ]; then
+        prune list_local delete_local
+    fi
+    log "[✓] Backup finished"
+    exit 0
+fi
+
+log "[✗] Backup finished with failures; nothing was pruned. See $MANIFEST"
+exit 1

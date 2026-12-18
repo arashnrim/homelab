@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  launchd job for backup-paperless on macOS: Tuesdays and Saturdays at 23:55, in the Mac's
+  local time zone. Runs ~/.local/bin/backup-paperless.
+
+  launchd cannot expand $HOME in log paths, so set LOG_FILE in the config to keep a log.
+  (The command below is kept short on purpose: a line break inside it would break it.)
+
+  Install:
+    cp local.backup-paperless.plist ~/Library/LaunchAgents/
+    launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/local.backup-paperless.plist
+    launchctl kickstart gui/$(id -u)/local.backup-paperless     # one run now, to test
+-->
+<plist version="1.0">
+    <dict>
+        <key>Label</key>
+        <string>local.backup-paperless</string>
+        <key>ProgramArguments</key>
+        <array>
+            <string>/bin/sh</string>
+            <string>-c</string>
+            <string>exec "$HOME/.local/bin/backup-paperless"</string>
+        </array>
+        <key>StartCalendarInterval</key>
+        <array>
+            <dict>
+                <key>Weekday</key>
+                <integer>2</integer>
+                <key>Hour</key>
+                <integer>23</integer>
+                <key>Minute</key>
+                <integer>55</integer>
+            </dict>
+            <dict>
+                <key>Weekday</key>
+                <integer>6</integer>
+                <key>Hour</key>
+                <integer>23</integer>
+                <key>Minute</key>
+                <integer>55</integer>
+            </dict>
+        </array>
+        <key>StandardInPath</key>
+        <string>/dev/null</string>
+    </dict>
+</plist>

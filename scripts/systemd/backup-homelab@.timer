@@ -1,0 +1,24 @@
+# Schedules backup-homelab@<user>.service. Enable it with the same instance name:
+#   sudo systemctl enable --now backup-homelab@<user>.timer
+# Check when it runs next: systemctl list-timers 'backup-homelab@*'
+#
+# The schedule uses the host's local time zone. To run a host on another zone's clock (so
+# hosts in different zones run at the same moment), override it with a drop-in, e.g.
+# /etc/systemd/system/backup-homelab@.timer.d/schedule.conf containing:
+#   [Timer]
+#   OnCalendar=
+#   OnCalendar=Tue,Sat *-*-* 22:30:00 Region/City
+# (the empty line clears the schedule below). See `man systemd.time`.
+
+[Unit]
+Description=Scheduled backup-homelab run (as %i)
+
+[Timer]
+OnCalendar=Tue,Sat *-*-* 22:30:00
+# Catch up at the next boot if the machine was off at the scheduled time.
+Persistent=true
+# Spread the start a little so several hosts do not all begin at the same second.
+RandomizedDelaySec=10min
+
+[Install]
+WantedBy=timers.target

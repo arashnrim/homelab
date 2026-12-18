@@ -1,0 +1,39 @@
+# Config for backup-homelab.sh. Copy it to ~/.config/homelab-backup/config (or
+# /etc/homelab-backup.conf) on each host and adjust. It is sourced as bash, so it can
+# set any variable listed under "Defaults" at the top of the script.
+
+# Where snapshots go: any rclone destination, or a plain local path. Each host writes to
+# "$DEST/<hostname>/<timestamp>/". Leave empty to keep snapshots on this host only.
+DEST="backup-server:/srv/backups"
+
+# Retention: prune runs older than KEEP_DAYS, but always keep the newest KEEP_MIN.
+# After a successful copy to DEST, keep KEEP_LOCAL runs on this host.
+KEEP_DAYS=14
+KEEP_MIN=3
+KEEP_LOCAL=1
+
+# Extra directories to archive that are not Docker mounts (directories only).
+EXTRA_PATHS=()
+# EXTRA_PATHS=(/path/to/reverse-proxy/config /path/to/file-share/config)
+
+# Bind-mount sources and volume names to skip (shell globs). Skip data that is already
+# backed up some other way (large media libraries, file shares) and caches.
+# Run with --dry-run first: it lists every item with its size.
+EXCLUDE_PATHS=()
+# EXCLUDE_PATHS=("/path/to/photo-library" "/path/to/file-share" "/path/to/file-share/*")
+EXCLUDE_VOLUMES=()
+# EXCLUDE_VOLUMES=("*model-cache*" "*_cache")
+
+# Sub-paths to skip inside one volume or directory, as "item:relative/path", e.g. a cache
+# folder inside an app's data volume that the app re-downloads on its own.
+EXCLUDE_WITHIN=()
+# EXCLUDE_WITHIN=("app_data:cache" "/path/to/dir:tmp")
+
+# Extra rclone flags, e.g. bandwidth limits.
+RCLONE_FLAGS=()
+# RCLONE_FLAGS=(--bwlimit 20M)
+
+# Append all output to a file. Not needed under systemd (the journal keeps it), but needed
+# under launchd on macOS, which discards it. Dry runs always print to the terminal.
+LOG_FILE=""
+# LOG_FILE="$HOME/Library/Logs/backup-homelab/backup-homelab.log"
