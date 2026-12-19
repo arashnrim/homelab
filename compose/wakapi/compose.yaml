@@ -8,7 +8,7 @@ services:
     env_file: .env
 
   db:
-    image: postgres:17@sha256:aeac2e34763ea1a47606d94ebee87f87da534d7d0620b29590d63b1754877101
+    image: postgres:19@sha256:20b384dbfbfa8097f8714aac02995252948d22b8592121637f3dac525d031752
     container_name: wakapi-db
     restart: unless-stopped
     env_file: .env
