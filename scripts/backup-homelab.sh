@@ -174,9 +174,12 @@ if [ -n "$P" ]; then U=root; SCOPE="--all-databases"
 else U="${MYSQL_USER:-${MARIADB_USER:-}}"; P="${MYSQL_PASSWORD:-${MARIADB_PASSWORD:-}}"
      SCOPE="--databases ${MYSQL_DATABASE:-${MARIADB_DATABASE:-}}"; fi
 DUMP=$(command -v mariadb-dump || command -v mysqldump) || { echo "no dump tool" >&2; exit 1; }
+# MySQL'"'"'s mysqldump only: skip GTID state, which needs extra privileges and breaks loading into a fresh server.
+GTID=""; "$DUMP" --help 2>/dev/null | grep -q -- "--set-gtid-purged" && GTID="--set-gtid-purged=OFF"
 CNF=$(mktemp); chmod 600 "$CNF"
-printf "[client]\nuser=%s\npassword=%s\n" "$U" "$P" > "$CNF"
-"$DUMP" --defaults-extra-file="$CNF" --single-transaction --routines --events --triggers $SCOPE
+# Quoted and escaped: option files treat # as a comment and \ as an escape.
+printf "[client]\nuser=%s\npassword=\"%s\"\n" "$U" "$(printf %s "$P" | sed '"'"'s/\\/\\\\/g; s/"/\\"/g'"'"')" > "$CNF"
+"$DUMP" --defaults-extra-file="$CNF" --single-transaction --routines --events --triggers --no-tablespaces $GTID $SCOPE
 RC=$?; rm -f "$CNF"; exit $RC'
 
 # The password goes into a temporary --config file inside the container.
@@ -215,6 +218,7 @@ dump_db() { # container kind
 
 # /src is the source. SQLite files get an online `.backup` copy; the live file and its
 # -wal/-shm/-journal are excluded and the copy is added at the same path instead.
+# Extended attributes and sparse files (holes) are kept.
 # GNU tar exit 1 ("file changed as we read it") is a warning, not a failure.
 # shellcheck disable=SC2016
 ARCHIVE='
@@ -231,8 +235,10 @@ while IFS= read -r f; do
     while IFS= read -r x; do x=${x#./}; case "$rel" in "$x"|"$x"/*) skip=1 ;; esac; done < /tmp/within
     [ "$skip" -eq 0 ] || continue
     mkdir -p "/tmp/sq/$(dirname "$rel")"
-    if sqlite3 "$f" ".timeout 20000" ".backup \"/tmp/sq/$rel\"" 2>/tmp/err \
-       && [ "$(sqlite3 "/tmp/sq/$rel" "PRAGMA quick_check;" 2>&1)" = ok ]; then
+    # Back up to a fixed name first, so odd characters in $rel never reach the sqlite3 command line.
+    rm -f /tmp/sq.tmp
+    if sqlite3 "$f" ".timeout 20000" ".backup /tmp/sq.tmp" 2>/tmp/err \
+       && [ "$(sqlite3 /tmp/sq.tmp "PRAGMA quick_check;" 2>&1)" = ok ] && mv /tmp/sq.tmp "/tmp/sq/$rel"; then
         chown "$(stat -c %u:%g "$f")" "/tmp/sq/$rel"; chmod "$(stat -c %a "$f")" "/tmp/sq/$rel"; touch -r "$f" "/tmp/sq/$rel"
         printf "./%s\n./%s-wal\n./%s-shm\n./%s-journal\n" "$rel" "$rel" "$rel" "$rel" >> /tmp/excl
         printf "%s\n" "$rel" >> /tmp/sqlist
@@ -242,7 +248,7 @@ while IFS= read -r f; do
         echo "    sqlite: could not copy $rel, archiving the live file instead: $(cat /tmp/err)" >&2
     fi
 done < /tmp/cands
-{ tar -C /src --numeric-owner --anchored --no-wildcards -X /tmp/excl -cf - . -C /tmp/sq -T /tmp/sqlist
+{ tar -C /src --numeric-owner --xattrs --sparse --anchored --no-wildcards -X /tmp/excl -cf - . -C /tmp/sq -T /tmp/sqlist
   echo $? > /tmp/tarrc; } | zstd -q -T0 -6 || exit 1
 rc=$(cat /tmp/tarrc)
 [ "$rc" -le 1 ] || { echo "    tar exited $rc" >&2; exit "$rc"; }
@@ -322,6 +328,11 @@ sort -u "$WORK/dbs" | while IFS= read -r line; do wanted "${line%%|*}" && printf
 
 count() { wc -l < "$1" | tr -d ' '; }
 log "[i] Plan: $(count "$WORK/dbs.final") database dumps, $(count "$WORK/volumes.final") volumes, $(count "$WORK/paths.final") directories"
+# An empty plan means something is wrong (no containers visible, or --only matched nothing).
+# Counting it as a successful backup would let pruning delete the real snapshots over time.
+if [ $(( $(count "$WORK/dbs.final") + $(count "$WORK/volumes.final") + $(count "$WORK/paths.final") )) -eq 0 ]; then
+    log "[✗] Nothing to back up${ONLY:+ (nothing matches --only $ONLY)}; no snapshot written"; exit 2
+fi
 if [ "$DRY_RUN" -eq 1 ]; then
     # Show each item with its size on disk (before compression), so a first run on a new
     # host does not accidentally include a large media library or file share.
@@ -386,7 +397,17 @@ delete_local() { rm -rf "${STAGING:?}/$1"; }
 
 UPLOADED=0
 if [ -n "$DEST" ] && [ "$UPLOAD" -eq 1 ]; then
-    if rclone copy ${RCLONE_FLAGS[@]+"${RCLONE_FLAGS[@]}"} "$OUT" "$DEST/$HOST/$STAMP"; then
+    # Upload under a temporary name and rename it when complete, so an interrupted upload
+    # never looks like a finished snapshot (pruning and restores only see finished ones).
+    # Leftovers from earlier interrupted uploads are removed first.
+    rclone lsf --dirs-only ${RCLONE_FLAGS[@]+"${RCLONE_FLAGS[@]}"} "$DEST/$HOST" 2>/dev/null | sed 's|/$||' |
+        grep '^\.partial-' | while IFS= read -r old; do
+            log "[i] Removing interrupted upload $old"
+            rclone purge ${RCLONE_FLAGS[@]+"${RCLONE_FLAGS[@]}"} "$DEST/$HOST/$old"
+        done
+    PARTIAL="$DEST/$HOST/.partial-$STAMP"
+    if rclone copy ${RCLONE_FLAGS[@]+"${RCLONE_FLAGS[@]}"} "$OUT" "$PARTIAL" &&
+       rclone moveto ${RCLONE_FLAGS[@]+"${RCLONE_FLAGS[@]}"} "$PARTIAL" "$DEST/$HOST/$STAMP"; then
         UPLOADED=1; log "[✓] Copied to $DEST/$HOST/$STAMP"
     else
         FAILED=1; log "[✗] Copy to $DEST/$HOST/$STAMP failed; snapshot kept in $OUT"

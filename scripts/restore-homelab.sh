@@ -131,6 +131,14 @@ else
     test_zst() { d run --rm -i "$HELPER_IMAGE" zstd -q -t < "$1"; }
 fi
 
+intact() { # relative file -> 0 if the archive or dump decompresses cleanly
+    case "$1" in
+        *.zst) test_zst "$DIR/$1" ;;
+        *.gz)  gzip -t "$DIR/$1" ;;
+        *) true ;;
+    esac
+}
+
 ensure_helper() {
     d image inspect "$HELPER_IMAGE" >/dev/null 2>&1 && return 0
     log "[i] Building helper image $HELPER_IMAGE from $HELPER_BASE"
@@ -151,11 +159,7 @@ cmd_verify() {
     while IFS="$(printf '\t')" read -r status kind name file _; do
         [ "$status" = status ] && continue
         if ! fetch "$file" 2>/dev/null; then log "[✗] $kind $name: $file missing"; bad=1; continue; fi
-        case "$file" in
-            *.zst) test_zst "$DIR/$file" ;;
-            *.gz)  gzip -t "$DIR/$file" ;;
-            *) true ;;
-        esac
+        intact "$file"
         rc=$?
         if [ $rc -ne 0 ]; then log "[✗] $kind $name: $file is corrupt"; bad=1
         elif [ "$status" != ok ]; then log "[!] $kind $name: file intact, but the backup recorded: $status"; bad=1
@@ -175,19 +179,25 @@ P="${MYSQL_ROOT_PASSWORD:-${MARIADB_ROOT_PASSWORD:-}}"
 if [ -n "$P" ]; then U=root; else U="${MYSQL_USER:-${MARIADB_USER:-}}"; P="${MYSQL_PASSWORD:-${MARIADB_PASSWORD:-}}"; fi
 CLI=$(command -v mariadb || command -v mysql) || { echo "no mysql client" >&2; exit 1; }
 CNF=$(mktemp); chmod 600 "$CNF"
-printf "[client]\nuser=%s\npassword=%s\n" "$U" "$P" > "$CNF"
+printf "[client]\nuser=%s\npassword=\"%s\"\n" "$U" "$(printf %s "$P" | sed '"'"'s/\\/\\\\/g; s/"/\\"/g'"'"')" > "$CNF"
 "$CLI" --defaults-extra-file="$CNF"
 RC=$?; rm -f "$CNF"; exit $RC'
 
+# Two passes over the archive (copied into the container, as it is read twice): data and indexes
+# first, then users and roles. Restoring users replaces the target's users with the snapshot's,
+# which would end this restore's own login if it happened before the indexes were built.
 # shellcheck disable=SC2016
 MONGO_LOAD='
+A=$(mktemp); cat > "$A"
+set --
 if [ -n "${MONGO_INITDB_ROOT_USERNAME:-}" ]; then
     CFG=$(mktemp); chmod 600 "$CFG"
     printf "password: '\''%s'\''\n" "$(printf %s "$MONGO_INITDB_ROOT_PASSWORD" | sed "s/'\''/'\'''\''/g")" > "$CFG"
-    mongorestore --quiet --archive --gzip --drop --config="$CFG" -u "$MONGO_INITDB_ROOT_USERNAME" --authenticationDatabase admin
-    RC=$?; rm -f "$CFG"; exit $RC
+    set -- --config="$CFG" -u "$MONGO_INITDB_ROOT_USERNAME" --authenticationDatabase admin
 fi
-exec mongorestore --quiet --archive --gzip --drop'
+mongorestore --quiet --archive="$A" --gzip --drop "$@" --nsExclude "admin.system.users" --nsExclude "admin.system.roles" &&
+mongorestore --quiet --archive="$A" --gzip --drop "$@" --nsInclude "admin.system.users" --nsInclude "admin.system.roles"
+RC=$?; rm -f "$A" "${CFG:-}"; exit $RC'
 
 restore_db() { # name [target]
     local name="$1" target="${2:-$1}" file project others rc errors
@@ -204,6 +214,8 @@ restore_db() { # name [target]
     fi
 
     fetch "$file" || { log "[✗] Could not get $file"; return 1; }
+    # Checked first: a dump that breaks off halfway could drop databases without recreating them.
+    intact "$file" || { log "[✗] $file is corrupt or truncated; nothing changed"; return 1; }
     log "[i] Loading $file into $target"
     case "$file" in
         *.pg.sql.zst)       unzst "$DIR/$file" | d exec -i "$target" sh -c "$PG_LOAD" 2> "$WORK/err" ;;
@@ -226,16 +238,20 @@ restore_db() { # name [target]
 
 users_of_volume() { d ps --filter "volume=$1" --format '{{.Names}}' | tr '\n' ' ' | sed 's/ $//'; }
 
-users_of_path() {
-    local id
+users_of_path() { # running containers that bind-mount the path, a folder inside it, or a folder above it
+    local id src
     for id in $(d ps -q); do
         d inspect -f '{{range .Mounts}}{{if eq .Type "bind"}}{{println .Source}}{{end}}{{end}}' "$id" |
-        grep -qxF "$1" && d inspect -f '{{.Name}}' "$id" | sed 's|^/||'
-    done | tr '\n' ' ' | sed 's/ $//'
+        while IFS= read -r src; do
+            [ -n "$src" ] || continue
+            case "$src/" in "$1"/*) echo hit; break ;; esac      # same path, or inside it
+            case "$1/" in "$src"/*) echo hit; break ;; esac      # path is inside the mount
+        done | grep -q hit && d inspect -f '{{.Name}}' "$id" | sed 's|^/||'
+    done | sort -u | tr '\n' ' ' | sed 's/ $//'
 }
 
 extract_into() { # file mount-spec
-    unzst "$DIR/$1" | d run --rm -i --network none -v "$2:/dst" "$HELPER_IMAGE" tar -xf - -C /dst --numeric-owner
+    unzst "$DIR/$1" | d run --rm -i --network none -v "$2:/dst" "$HELPER_IMAGE" tar -xf - -C /dst --numeric-owner --xattrs
 }
 
 restore_volume() { # name [target]
@@ -244,6 +260,7 @@ restore_volume() { # name [target]
     users=$(users_of_volume "$target")
     [ -z "$users" ] || { log "[✗] Volume '$target' is in use by running containers ($users); stop them first"; return 2; }
     fetch "$file" || { log "[✗] Could not get $file"; return 1; }
+    intact "$file" || { log "[✗] $file is corrupt or truncated; nothing changed"; return 1; }
 
     if d volume inspect "$target" >/dev/null 2>&1; then
         if ! d run --rm -v "$target:/dst" "$HELPER_IMAGE" sh -c '[ -z "$(ls -A /dst)" ]'; then
@@ -251,7 +268,7 @@ restore_volume() { # name [target]
             mkdir -p "$SAVE_DIR"
             saved="$SAVE_DIR/volume-$target-$STAMP.tar.zst"
             log "[i] Saving current contents of '$target' to $saved"
-            d run --rm -v "$target:/src:ro" "$HELPER_IMAGE" sh -c 'tar -C /src --numeric-owner -cf - . | zstd -q -T0' > "$saved" ||
+            d run --rm -v "$target:/src:ro" "$HELPER_IMAGE" sh -c 'tar -C /src --numeric-owner --xattrs --sparse -cf - . | zstd -q -T0' > "$saved" ||
                 { log "[✗] Could not save current contents; nothing changed"; return 1; }
             d run --rm -v "$target:/dst" "$HELPER_IMAGE" sh -c 'find /dst -mindepth 1 -maxdepth 1 -exec rm -rf {} +' || return 1
         fi
@@ -271,8 +288,9 @@ restore_path() { # name [target]
     target=${target%/}
     case "$target" in /*) ;; *) target="$(pwd)/$target" ;; esac
     users=$(users_of_path "$target")
-    [ -z "$users" ] || { log "[✗] $target is mounted by running containers ($users); stop them first"; return 2; }
+    [ -z "$users" ] || { log "[✗] $target (or a folder in or above it) is mounted by running containers ($users); stop them first"; return 2; }
     fetch "$file" || { log "[✗] Could not get $file"; return 1; }
+    intact "$file" || { log "[✗] $file is corrupt or truncated; nothing changed"; return 1; }
 
     parent=$(dirname "$target"); base=$(basename "$target")
     # Check and move through the helper container, so this works for root-owned paths without host sudo.
