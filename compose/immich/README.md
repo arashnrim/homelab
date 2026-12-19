@@ -1,11 +1,30 @@
 # Immich
 
-Immich is a self-hosted photo and video backup solution that provides an alternative to Google Photos. It offers powerful searching, advanced machine learning capabilities, and a beautiful interface for organizing and viewing your media library.
+Immich is a self-hosted photo and video backup solution that provides an alternative to Google Photos. It offers powerful searching, advanced machine learning capabilities, and a beautiful interface for organising and viewing your media library.
 
-# Things to note
+## Services
 
-- The environment variable file is incomplete; make sure to complete them (or remove any irrelevant fields) before running.
+| Service | Image                                        | Port          |
+| :------ | :------------------------------------------- | :------------ |
+| `app`   | `ghcr.io/immich-app/immich-server`           | `2283` → 2283 |
+| `ml`    | `ghcr.io/immich-app/immich-machine-learning` | —             |
+| `redis` | `valkey/valkey`                              | —             |
+| `db`    | `ghcr.io/immich-app/postgres`                | —             |
+
+## Configuration
+
+- The environment variable file (`.env`) is a template; complete it (or remove any irrelevant fields) before running.
+  - `UPLOAD_LOCATION` and `DB_DATA_LOCATION` are host directories for the library and the database.
+  - `EXTERNAL_LIBRARY_LOCATION` is mounted at the same path inside the container. Add `:ro` to the mount to make it read-only, or remove the line if you don't use an external library.
   - See [Immich's documentation](https://immich.app/docs/install/environment-variables) for more information on supported environment variables and expected values.
-- This setup includes a Machine Learning (ML) service for intelligent photo search and classification. You can optionally enable hardware acceleration for transcoding and ML inference by uncommenting the relevant `extends` sections in the compose.yaml file and selecting an appropriate accelerator (e.g., `nvenc`, `quicksync`, `vaapi` for transcoding; `cuda`, `rocm`, `openvino` for ML).
-- The setup uses Redis for caching and a custom Postgres database with vector extensions for efficient media analysis.
-- Faced a weird pecularity where the Immich web app won't start because it cannot find the database — it attempts connecting to something with the hostname `database`, but to no avail. A custom fix has been implemented where the hostname `immich-db` has been assigned to the database container manually, and this seems to work for now!
+
+## Data and backups
+
+- The library lives in `UPLOAD_LOCATION` and the database in `DB_DATA_LOCATION`, both bind mounts. Machine learning models are cached in the `model-cache` Docker volume.
+- `backup-homelab` dumps the Postgres database while it runs and skips the Valkey cache. A large photo library is better excluded in the host's backup config and synced on its own, and the model cache can be excluded since it's re-downloaded on demand. See [`scripts/`](../../scripts/README.md).
+
+## Things to note
+
+- The `ml` service handles smart search and face recognition. Upstream's Compose file can enable hardware acceleration for transcoding and machine learning inference through `extends` sections (e.g., `nvenc`, `quicksync`, or `vaapi` for transcoding; `cuda`, `rocm`, or `openvino` for machine learning); those aren't included here.
+- The database uses Immich's own Postgres image with the vector extensions it needs, and Valkey stands in for Redis.
+- Faced a weird peculiarity where the Immich web app wouldn't start because it couldn't find the database — it tried connecting to something with the hostname `database`, but to no avail. As a fix, the hostname `immich-db` has been assigned to the database container manually, and this seems to work for now!

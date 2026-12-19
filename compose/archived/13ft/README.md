@@ -1,9 +1,20 @@
 # 13ft
 
-13ft is a lightweight, self-hosted alternative to 12ft ladder that helps you bypass soft paywalls for reading articles. It proxies pages to strip paywall overlays so you can view content directly.
+13ft is a lightweight, self-hosted alternative to 12ft Ladder that helps you get past soft paywalls when reading articles. It fetches pages the way a search engine crawler would, so you can view the content directly.
 
-## Things to note
+> [!NOTE]
+> This stack isn't deployed anymore. It's kept here for reference, and Renovate ignores `compose/archived`, so expect its images to be out of date.
+
+## Services
+
+| Service | Image                      | Port          |
+| :------ | :------------------------- | :------------ |
+| `app`   | `ghcr.io/wasi-master/13ft` | `9003` → 5000 |
+
+## Configuration
 
 - No environment variables are required for basic operation.
-- The web interface is available at port `9003` (mapped to the app's port 5000).
-- This deployment uses the latest image from `ghcr.io/wasi-master/13ft` and restarts unless stopped.
+
+## Data and backups
+
+- 13ft keeps no state, so there's no volume. Nothing here is backed up while the stack isn't deployed.

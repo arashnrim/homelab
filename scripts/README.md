@@ -2,14 +2,14 @@
 
 Backups for the Docker hosts in this home lab.
 
-| File                          | Purpose                                                                                                                                                                      |
-| :---------------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `backup-homelab.sh`           | Backs up one host: consistent database dumps, every other volume and bind mount, chosen extra directories. Copies the snapshot to an rclone destination and prunes old ones. |
-| `restore-homelab.sh`          | Lists, verifies and restores items from those snapshots: databases, volumes, directories, or a whole host.                                                                   |
-| `homelab-backup.conf.example` | Example per-host config for `backup-homelab`.                                                                                                                                |
-| `systemd/`                    | Timer and service to run `backup-homelab` on a schedule (Linux).                                                                                                             |
-| `launchd/`                    | The same for macOS.                                                                                                                                                          |
-| `paperless/`                  | `backup-paperless`: a Paperless-ngx document export, synced off the host with dated versions. Config example and launchd job alongside.                                      |
+| File                          | Purpose                                                                                                                                                                          |
+| :---------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `backup-homelab.sh`           | Backs up one host: consistent database dumps, every other volume and bind mount, and chosen extra directories. Copies the snapshot to an rclone destination and prunes old ones. |
+| `restore-homelab.sh`          | Lists, verifies, and restores items from those snapshots: databases, volumes, directories, or a whole host.                                                                      |
+| `homelab-backup.conf.example` | Example per-host config for `backup-homelab`.                                                                                                                                    |
+| `systemd/`                    | Timer and service to run `backup-homelab` on a schedule (Linux).                                                                                                                 |
+| `launchd/`                    | The same for macOS.                                                                                                                                                              |
+| `paperless/`                  | `backup-paperless`: a Paperless-ngx document export, synced off the host with dated versions. Config example and launchd job alongside.                                          |
 
 ## How a backup works
 
@@ -18,9 +18,22 @@ Backups for the Docker hosts in this home lab.
 - Each run writes one snapshot: `<destination>/<hostname>/<YYYY-MM-DD_HHMMSS>/`, with a `manifest.tsv` listing every item and whether it succeeded.
 - Snapshots older than `KEEP_DAYS` are pruned, but only after a run where everything succeeded.
 
-Run `backup-homelab --help` and `restore-homelab --help` for all options.
+`backup-homelab` takes a few options:
+
+| Option           | Does                                                         |
+| :--------------- | :----------------------------------------------------------- |
+| `--dry-run`      | Lists every item it would back up, with its size, and stops. |
+| `--no-upload`    | Writes the snapshot locally without copying it to `DEST`.    |
+| `--only PATTERN` | Backs up only the items matching `PATTERN`.                  |
+| `--config FILE`  | Reads `FILE` instead of the default config.                  |
+
+It exits with `0` when everything succeeded, `1` when some items failed (see `manifest.tsv`), and `2` when it couldn't run at all. Run `backup-homelab --help` and `restore-homelab --help` for all options.
 
 ## Install on a host
+
+In this home lab, [Ansible](../ansible/README.md) does all of this for `backup-homelab` and `restore-homelab`: it installs the scripts, writes each host's config, and sets up the schedule. The steps below are what it does, for a host it doesn't manage.
+
+The installed copies in `~/.local/bin` don't follow the repo on their own, so reinstall them (or re-run the playbook) whenever a script changes.
 
 Needs bash, Docker, and rclone if snapshots go anywhere off the host.
 
@@ -34,9 +47,11 @@ backup-homelab --dry-run                                         # lists every i
 
 Check the dry run before the first real backup: without excludes, a large media library or file share mounted into a container will be included.
 
+Both schedules below run every Tuesday and Saturday at 22:30, in the host's local time.
+
 ### Schedule it (Linux)
 
-The units are templates: the part after `@` is the user to run as.
+The units are templates: the part after `@` is the user to run as. To run a host on another time zone's clock, override `OnCalendar` with a drop-in, as described at the top of the timer file.
 
 ```sh
 sudo cp systemd/backup-homelab@.service systemd/backup-homelab@.timer /etc/systemd/system/
@@ -69,7 +84,9 @@ cp paperless/backup-paperless.conf.example ~/.config/backup-paperless/config   #
 backup-paperless --dry-run
 ```
 
-Schedule it with `paperless/local.backup-paperless.plist` on macOS (installed like the one above), or with a systemd timer on Linux.
+For the stack in [`compose/paperless`](../compose/paperless/README.md), `CONTAINER` is `paperless-app`. Schedule it with `paperless/local.backup-paperless.plist` on macOS (installed like the one above; it runs every Tuesday and Saturday at 23:55), or with a systemd timer on Linux.
+
+Ansible doesn't manage `backup-paperless`, so reinstall it by hand whenever the script changes.
 
 ## Restore
 
