@@ -11,7 +11,7 @@ services:
       - .env
 
   db:
-    image: postgres:16@sha256:46c592b0bb6e4fe0b4278f2263ce1fe1e82354d143ffb55469e17a07a0fe0a2f
+    image: postgres:19@sha256:20b384dbfbfa8097f8714aac02995252948d22b8592121637f3dac525d031752
     container_name: joplin-db
     volumes:
       - pg_data:/var/lib/postgresql/data
