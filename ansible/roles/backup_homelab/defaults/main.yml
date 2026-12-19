@@ -1,0 +1,47 @@
+# Where the scripts come from: the repo's scripts/ directory, never a copy in this role.
+backup_homelab_scripts_src: "{{ repo_root }}/scripts"
+
+# Manage ~/.config/homelab-backup/config from inventory. Set false on a host to leave a
+# hand-edited config alone.
+backup_homelab_manage_config: true
+# Install and enable the systemd timer (Linux) or launchd agent (macOS).
+backup_homelab_manage_schedule: true
+
+# Linux only: pin the timer to this zone with a drop-in. Empty = host's local time.
+backup_homelab_timezone: ""
+
+# Settings shared by every host. A host overrides any of them in
+# backup_homelab_config (host_vars); the two are merged, host values win.
+backup_homelab_defaults:
+  dest: "backup:Snapshots"
+  keep_days: 28
+  keep_min: 3
+  keep_local: 1
+  extra_paths: []
+  exclude_paths: []
+  exclude_volumes: []
+  exclude_within: []
+  rclone_flags: []
+  log_file: ""
+backup_homelab_config: {}
+
+# Comments written above each setting in the config, keyed like the settings. The
+# hand-written configs carried their reasons as comments; these keep them. Merged the
+# same way as the settings.
+backup_homelab_default_notes:
+  dest: |-
+    Straight to the encrypted off-site rclone remote, so snapshots are off-site as soon as
+    they are taken. Pruning (below) applies there too.
+  keep_days: Backups run Tue and Sat, so 28 days keeps about 8 snapshots.
+  keep_local: Keep the newest snapshot here too, for quick restores without downloading.
+backup_homelab_notes: {}
+
+# Repo paths (relative to the repo root) this role deploys. A real run refuses to start
+# if any of them has uncommitted changes, unless backup_homelab_allow_dirty is true
+# (e.g. -e backup_homelab_allow_dirty=true for a one-off test deploy).
+backup_homelab_deployed_paths:
+  - scripts/backup-homelab.sh
+  - scripts/restore-homelab.sh
+  - scripts/systemd
+  - scripts/launchd/local.backup-homelab.plist
+backup_homelab_allow_dirty: false

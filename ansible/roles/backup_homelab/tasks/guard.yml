@@ -1,0 +1,37 @@
+# The role copies files straight from the working tree, so check that what it would deploy
+# is committed. Runs once, on the Mac, before anything touches a host.
+- name: Check the repo for uncommitted changes to deployed files  # noqa: command-instead-of-module (the git module cannot run status)
+  ansible.builtin.command:
+    cmd: git status --porcelain -- {{ backup_homelab_deployed_paths | join(' ') }}
+    chdir: "{{ repo_root }}"
+  register: backup_homelab_git_status
+  changed_when: false
+  check_mode: false
+  delegate_to: localhost
+  run_once: true
+
+- name: Refuse to deploy uncommitted files
+  ansible.builtin.fail:
+    msg: |-
+      These files have uncommitted changes, so they would reach the hosts unreviewed:
+      {{ backup_homelab_git_status.stdout }}
+      Commit them (or stash them) first. To deploy anyway: -e backup_homelab_allow_dirty=true
+  when:
+    - backup_homelab_git_status.stdout | length > 0
+    - not (backup_homelab_allow_dirty | bool)
+    - not ansible_check_mode
+  run_once: true
+  # run_once alone would fail only the first host and let the rest carry on.
+  any_errors_fatal: true
+
+# A dry run still goes ahead, so its diffs show exactly what the uncommitted edits would change.
+- name: Warn that this dry run includes uncommitted files
+  ansible.builtin.debug:
+    msg: |-
+      Dry run only: the diffs below include uncommitted changes to
+      {{ backup_homelab_git_status.stdout }}
+      A real run will refuse until they are committed.
+  when:
+    - backup_homelab_git_status.stdout | length > 0
+    - ansible_check_mode
+  run_once: true

@@ -1,0 +1,7 @@
+# Captured as-is from ~/.config/homelab-backup/config (18 Dec 2026).
+backup_homelab_config:
+  extra_paths: [/home/rpi/homelab/compose/komodo-periphery, /var/spool/cron/crontabs]
+backup_homelab_notes:
+  extra_paths: |-
+    Komodo Periphery here is started from this folder (not by Komodo), so its compose file
+    and .env are not under /etc/komodo. Plus this user's crontab.

@@ -1,0 +1,23 @@
+# {{ ansible_managed }}
+# backup-homelab config: {{ inventory_hostname }}. Edit ansible/inventory/host_vars/{{ inventory_hostname }}.yml
+# in the homelab repo, not this file. See `backup-homelab --help` and
+# scripts/homelab-backup.conf.example.
+{% set c = backup_homelab_defaults | combine(backup_homelab_config) %}
+{% set n = backup_homelab_default_notes | combine(backup_homelab_notes) %}
+{% macro note(key) %}{% if n[key] is defined %}{% for line in n[key].splitlines() %}
+# {{ line }}
+{% endfor %}{% endif %}{% endmacro %}
+{% macro arr(key, var) %}{% if c[key] %}
+
+{{ note(key) }}{{ var }}=({% for i in c[key] %}"{{ i }}"{{ ' ' if not loop.last }}{% endfor %})
+{% endif %}{% endmacro %}
+
+{{ note('dest') }}DEST="{{ c.dest }}"
+
+{{ note('keep_days') }}KEEP_DAYS={{ c.keep_days }}
+KEEP_MIN={{ c.keep_min }}
+{{ note('keep_local') }}KEEP_LOCAL={{ c.keep_local }}
+{{ arr('extra_paths', 'EXTRA_PATHS') }}{{ arr('exclude_paths', 'EXCLUDE_PATHS') }}{{ arr('exclude_volumes', 'EXCLUDE_VOLUMES') }}{{ arr('exclude_within', 'EXCLUDE_WITHIN') }}{{ arr('rclone_flags', 'RCLONE_FLAGS') }}{% if c.log_file %}
+
+{{ note('log_file') }}LOG_FILE="{{ c.log_file }}"
+{% endif %}

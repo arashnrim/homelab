@@ -1,0 +1,5 @@
+# {{ ansible_managed }}
+# Source: ansible/roles/ssh_hardening in the homelab repo.
+{% for key, value in ssh_hardening_settings.items() %}
+{{ key }} {{ value }}
+{% endfor %}

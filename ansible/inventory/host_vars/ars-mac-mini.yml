@@ -1,0 +1,12 @@
+# Captured as-is from ~/.config/homelab-backup/config (18 Dec 2026).
+backup_homelab_config:
+  # $HOME expands when backup-homelab reads the config.
+  exclude_paths: [$HOME/Documents/Paperless/export]
+  exclude_within: ["open-webui_data:cache"]
+  log_file: $HOME/Library/Logs/backup-homelab/backup-homelab.log
+backup_homelab_notes:
+  exclude_paths: |-
+    The Paperless export has its own job (backup-paperless), and duplicates the media volume
+    and the database dump.
+  exclude_within: Open WebUI's cache/ (embedding + Whisper models, ~1.9 GB) is re-downloaded on demand.
+  log_file: launchd keeps no output, so the script writes its own log.

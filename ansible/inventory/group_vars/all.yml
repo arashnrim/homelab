@@ -1,0 +1,3 @@
+# The repo checkout this playbook runs from. Roles read scripts/ from here, so the repo
+# stays the single source of truth: change a script, commit, re-run the playbook.
+repo_root: "{{ playbook_dir | dirname }}"

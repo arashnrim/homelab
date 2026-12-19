@@ -1,0 +1,7 @@
+# Captured as-is from ~/.config/homelab-backup/config and the timer drop-in (18 Dec 2026).
+# The VPS runs on CET, so its timer is pinned to Singapore time to fire with the others.
+backup_homelab_timezone: Asia/Singapore
+backup_homelab_config:
+  extra_paths: [/etc/caddy]
+backup_homelab_notes:
+  extra_paths: Caddy's config (Caddyfile and its .env) is not a Docker mount.

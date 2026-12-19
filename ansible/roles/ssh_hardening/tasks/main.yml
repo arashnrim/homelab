@@ -1,0 +1,43 @@
+- name: Check that sshd_config reads sshd_config.d
+  ansible.builtin.command: grep -Eq '^\s*Include\s+/etc/ssh/sshd_config\.d/\*\.conf' /etc/ssh/sshd_config
+  changed_when: false
+  check_mode: false
+
+- name: Write the hardening drop-in
+  ansible.builtin.template:
+    src: hardening.conf.j2
+    dest: "{{ ssh_hardening_dropin }}"
+    owner: root
+    group: root
+    mode: "0644"
+    # Refuse to install a fragment sshd can't parse.
+    validate: /usr/sbin/sshd -t -f %s
+  register: ssh_hardening_dropin_result
+  notify: Reload ssh
+
+# If this fails the host stops here and the reload handler never runs.
+- name: Test the full sshd config before reloading  # noqa: no-handler (must run before the reload handler)
+  ansible.builtin.command: /usr/sbin/sshd -t
+  changed_when: false
+  when: ssh_hardening_dropin_result is changed
+
+- name: Reload ssh now, so the check below sees the new config
+  ansible.builtin.meta: flush_handlers
+
+# A setting earlier in the read order (another drop-in) would silently win, so check
+# what sshd will actually use rather than what the file says.
+- name: Read the effective sshd settings
+  ansible.builtin.command: /usr/sbin/sshd -T
+  register: ssh_hardening_effective
+  changed_when: false
+  check_mode: false
+
+- name: Confirm each setting took effect
+  ansible.builtin.assert:
+    that: >-
+      (item.key | lower ~ ' ' ~ item.value | lower) in ssh_hardening_effective.stdout_lines
+    fail_msg: "{{ item.key }} is not {{ item.value }} in sshd -T; an earlier file sets it."
+    quiet: true
+  loop: "{{ ssh_hardening_settings | dict2items }}"
+  # In --check the drop-in isn't written, so the old values are still live.
+  when: not ansible_check_mode

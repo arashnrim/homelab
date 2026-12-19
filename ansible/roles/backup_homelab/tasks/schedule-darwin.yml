@@ -1,0 +1,15 @@
+- name: Create LaunchAgents and log directories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    mode: "0755"
+  loop:
+    - "{{ ansible_facts.user_dir }}/Library/LaunchAgents"
+    - "{{ ansible_facts.user_dir }}/Library/Logs/backup-homelab"
+
+- name: Install the launchd agent from the repo
+  ansible.builtin.copy:
+    src: "{{ backup_homelab_scripts_src }}/launchd/local.backup-homelab.plist"
+    dest: "{{ ansible_facts.user_dir }}/Library/LaunchAgents/local.backup-homelab.plist"
+    mode: "0644"
+  notify: Reload backup-homelab launchd agent

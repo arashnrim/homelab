@@ -1,0 +1,20 @@
+# Host-level config for the home lab. Dry run first, always:
+#   ansible-playbook site.yml --check            # every host
+#   ansible-playbook site.yml --check -l rpi     # one host
+#   ansible-playbook site.yml -t backup          # apply one role
+- name: Backup scripts, config and schedule
+  hosts: all
+  tags: [backup]
+  roles:
+    - backup_homelab
+
+- name: SSH hardening
+  hosts: linux
+  tags: [ssh]
+  become: true
+  # One host at a time, and stop everywhere on the first failure: a bad sshd config
+  # should cost at most one host. Keep an SSH session open to it while applying.
+  serial: 1
+  any_errors_fatal: true
+  roles:
+    - ssh_hardening

@@ -1,0 +1,48 @@
+- name: Install the systemd template units from the repo
+  become: true
+  ansible.builtin.copy:
+    src: "{{ backup_homelab_scripts_src }}/systemd/{{ item }}"
+    dest: "/etc/systemd/system/{{ item }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop:
+    - backup-homelab@.service
+    - backup-homelab@.timer
+  notify: Reload systemd
+
+- name: Pin the timer's time zone
+  when: backup_homelab_timezone | length > 0
+  become: true
+  block:
+    - name: Create the timer drop-in directory
+      ansible.builtin.file:
+        path: /etc/systemd/system/backup-homelab@.timer.d
+        state: directory
+        mode: "0755"
+    - name: Write the schedule drop-in
+      ansible.builtin.template:
+        src: schedule.conf.j2
+        dest: /etc/systemd/system/backup-homelab@.timer.d/schedule.conf
+        owner: root
+        group: root
+        mode: "0644"
+      notify: Reload systemd
+
+- name: Remove the schedule drop-in when no time zone is pinned
+  when: backup_homelab_timezone | length == 0
+  become: true
+  ansible.builtin.file:
+    path: /etc/systemd/system/backup-homelab@.timer.d/schedule.conf
+    state: absent
+  notify: Reload systemd
+
+- name: Reload systemd now if units changed
+  ansible.builtin.meta: flush_handlers
+
+- name: Enable the timer for this user
+  become: true
+  ansible.builtin.systemd_service:
+    name: "backup-homelab@{{ ansible_facts.user_id }}.timer"
+    enabled: true
+    state: started

@@ -1,0 +1,11 @@
+# Captured as-is from ~/.config/homelab-backup/config (18 Dec 2026).
+backup_homelab_config:
+  extra_paths: [/var/spool/cron/crontabs, /etc/samba]
+  exclude_paths: [/srv/immich/library, /mnt/hdd-one, "/mnt/hdd-one/*"]
+  exclude_volumes: ["*model-cache*", searxng_data]
+backup_homelab_notes:
+  extra_paths: "Not Docker mounts, but worth having: the crontab and the file-share config."
+  exclude_paths: |-
+    Large, and already backed up by their own rclone sync jobs: the Immich library and
+    everything under the file share.
+  exclude_volumes: Caches the apps rebuild on their own.

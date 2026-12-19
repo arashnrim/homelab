@@ -1,0 +1,3 @@
+# Hosts are reached by their MagicDNS short names, the same names ~/.ssh/known_hosts
+# already has keys for. All three have passwordless sudo for their login user; plays ask
+# for root (become) only on the tasks that need it.
