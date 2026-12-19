@@ -1,6 +1,6 @@
 services:
   app:
-    image: n8nio/n8n:2.28.3@sha256:d136339f394dbe7f5a8cb87c2882348c0fc0a404edc0380ba03f1d2664bc0a97
+    image: n8nio/n8n:2.50.16@sha256:f2531b82433134a65f364167aa6b0e7999475e4b4683a54aedf665aabb75154a
     container_name: n8n-app
     restart: unless-stopped
     ports:
