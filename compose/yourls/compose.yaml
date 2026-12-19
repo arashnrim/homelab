@@ -1,6 +1,6 @@
 services:
   app:
-    image: yourls:1.10.6@sha256:b5b77ce5503d1e9131673e1662b1424190de14c8493657efe5a25f2a0e38c21a
+    image: yourls:1.10.6@sha256:8db2aef6fb3545364768df0201984efaf4c7cf8e52276876727396e274671271
     container_name: yourls-app
     restart: always
     depends_on:
