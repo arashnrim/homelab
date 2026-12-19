@@ -1,6 +1,6 @@
 services:
   app:
-    image: searxng/searxng:2025.12.30-a5c946a32@sha256:1ad4159e74903f8870e3464df701b800a75bd2854f5d11b44ce09ee297f3c158
+    image: searxng/searxng:2026.12.18-f1f69fe65@sha256:992e08bf38881bbde050de6520b4f0c3bb766264e455b2629e2c202cd2fa3e44
     container_name: searxng-app
     environment:
       - USER_UID=1000
