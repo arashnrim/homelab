@@ -15,6 +15,7 @@ Backups for the Docker hosts in this home lab.
 
 - **Databases** (Postgres, MariaDB/MySQL, MongoDB) are dumped while they run, inside their own container, using that container's credentials. Their data directories are not copied.
 - **Everything else mounted into a container** (volumes and bind mounts) is archived with `tar` and `zstd`. SQLite files inside are copied with SQLite's online backup, so the archive is consistent. Caches (Redis/Valkey) are skipped.
+- **Apps outside Docker** that have their own backup command (`COMMANDS` in the config) are backed up by running it. The file it writes is checked and stored in the snapshot's `commands/` directory.
 - Each run writes one snapshot: `<destination>/<hostname>/<YYYY-MM-DD_HHMMSS>/`, with a `manifest.tsv` listing every item and whether it succeeded.
 - Snapshots older than `KEEP_DAYS` are pruned, but only after a run where everything succeeded.
 
@@ -97,3 +98,12 @@ restore-homelab volume <snapshot> <volume> --as test_vol  # trial restore somewh
 ```
 
 `<snapshot>` is a local directory or an rclone path to one snapshot. Nothing holding data is replaced without `--force`, and nothing a running container uses is touched. `restore-homelab --help` describes rebuilding a whole host.
+
+### Hermes
+
+On the Mac, each snapshot includes `commands/hermes.zip`, written by `hermes backup`. It holds Hermes's config, sessions, skills, memories and scheduled jobs, **along with its API keys and sign-in tokens in plain text**, so keep any copy you take out of a snapshot private and delete it afterwards. Hermes's Honcho memory is in the `honcho-db` dump instead.
+
+```sh
+rclone copy backup:Snapshots/ars-mac-mini/<timestamp>/commands/hermes.zip .
+hermes import hermes.zip   # overwrites the current Hermes data, after asking
+```

@@ -17,7 +17,7 @@
 {{ note('keep_days') }}KEEP_DAYS={{ c.keep_days }}
 KEEP_MIN={{ c.keep_min }}
 {{ note('keep_local') }}KEEP_LOCAL={{ c.keep_local }}
-{{ arr('extra_paths', 'EXTRA_PATHS') }}{{ arr('exclude_paths', 'EXCLUDE_PATHS') }}{{ arr('exclude_volumes', 'EXCLUDE_VOLUMES') }}{{ arr('exclude_within', 'EXCLUDE_WITHIN') }}{{ arr('rclone_flags', 'RCLONE_FLAGS') }}{% if c.log_file %}
+{{ arr('extra_paths', 'EXTRA_PATHS') }}{{ arr('exclude_paths', 'EXCLUDE_PATHS') }}{{ arr('exclude_volumes', 'EXCLUDE_VOLUMES') }}{{ arr('exclude_within', 'EXCLUDE_WITHIN') }}{{ arr('commands', 'COMMANDS') }}{{ arr('rclone_flags', 'RCLONE_FLAGS') }}{% if c.log_file %}
 
 {{ note('log_file') }}LOG_FILE="{{ c.log_file }}"
 {% endif %}

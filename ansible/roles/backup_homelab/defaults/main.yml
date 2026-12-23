@@ -21,6 +21,7 @@ backup_homelab_defaults:
   exclude_paths: []
   exclude_volumes: []
   exclude_within: []
+  commands: []
   rclone_flags: []
   log_file: ""
 backup_homelab_config: {}

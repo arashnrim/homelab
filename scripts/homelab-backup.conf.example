@@ -29,6 +29,13 @@ EXCLUDE_VOLUMES=()
 EXCLUDE_WITHIN=()
 # EXCLUDE_WITHIN=("app_data:cache" "/path/to/dir:tmp")
 
+# Apps outside Docker that have their own backup command, as "name|file|command". {} becomes
+# the path to write; the file is stored in the snapshot's commands/ directory. A command must
+# exit non-zero when it fails, and is stopped after COMMAND_TIMEOUT seconds.
+COMMANDS=()
+# COMMANDS=("myapp|myapp.zip|$HOME/.local/bin/myapp backup --output {}")
+COMMAND_TIMEOUT=900
+
 # Extra rclone flags, e.g. bandwidth limits.
 RCLONE_FLAGS=()
 # RCLONE_FLAGS=(--bwlimit 20M)
