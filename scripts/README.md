@@ -107,3 +107,5 @@ On the Mac, each snapshot includes `commands/hermes.zip`, written by `hermes bac
 rclone copy backup:Snapshots/ars-mac-mini/<timestamp>/commands/hermes.zip .
 hermes import hermes.zip   # overwrites the current Hermes data, after asking
 ```
+
+On a fresh Hermes install, the first import can end with "Import incomplete" because the Honcho plugin was only just restored. Run the same command again to finish it.
