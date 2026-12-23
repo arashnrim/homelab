@@ -18,6 +18,10 @@
 #   all     <snapshot>               Restore every path, then every volume, then every
 #                                    database whose container is running.
 #
+# Items of kind "command" were written by an app's own backup command. `list` and `verify`
+# cover them, but the app restores them: copy the file out of the snapshot's commands/
+# directory and give it to the app's own import command.
+#
 # Options:
 #   --as TARGET       Restore somewhere else: another container (db), volume name (volume)
 #                     or directory (path). Handy for trial restores.
@@ -135,6 +139,7 @@ intact() { # relative file -> 0 if the archive or dump decompresses cleanly
     case "$1" in
         *.zst) test_zst "$DIR/$1" ;;
         *.gz)  gzip -t "$DIR/$1" ;;
+        *.zip) unzip -tqq "$DIR/$1" >/dev/null ;;
         *) true ;;
     esac
 }
@@ -314,6 +319,9 @@ cmd_all() {
         if [ "$(d inspect -f '{{.State.Running}}' "$name" 2>/dev/null)" = true ]; then restore_db "$name" || failed=1
         else log "[!] Skipping database $name: container not running (start it, then: $0 db $SNAP $name --force)"; failed=1; fi
     done < <(entries db)
+    while IFS="$(printf '\t')" read -r name rest; do
+        log "[!] Not restored: $name, which its own app restores (${rest%%$'\t'*} in the snapshot)"
+    done < <(entries command)
     return $failed
 }
 

@@ -14,9 +14,10 @@
 #     SQLite files found inside are copied with sqlite's online `.backup` and stored in
 #     place of the live files, so the archive is consistent and a plain `tar -x` restores it.
 #   - EXTRA_PATHS from the config (directories only).
+#   - COMMANDS from the config: apps outside Docker that have their own backup command.
 #   - Container metadata (docker ps / inspect / volume ls) for reference when restoring.
 #
-# Output: $STAGING/<YYYY-MM-DD_HHMMSS>/{db,volumes,paths,meta}/ plus manifest.tsv, then
+# Output: $STAGING/<YYYY-MM-DD_HHMMSS>/{db,volumes,paths,commands,meta}/ plus manifest.tsv, then
 # copied with rclone to $DEST/<host>/<YYYY-MM-DD_HHMMSS>/. Old runs are pruned only after
 # a fully successful run.
 #
@@ -46,6 +47,9 @@ EXCLUDE_PATHS=()   # bind-mount sources to skip; shell globs, e.g. ("/path/to/bi
 EXCLUDE_VOLUMES=() # volume names to skip; shell globs, e.g. ("*model-cache*")
 EXCLUDE_WITHIN=()  # sub-paths to skip inside one item, as "item:relative/path"; item is a volume name
                    # or a directory as listed by --dry-run, e.g. ("app_data:cache" "/path/to/dir:tmp")
+COMMANDS=()        # app backup commands, as "name|file|command"; {} in the command becomes the path to write,
+                   # e.g. ("myapp|myapp.zip|/path/to/myapp backup --output {}")
+COMMAND_TIMEOUT=900 # seconds before a command is stopped, so a stuck one cannot block every later backup
 RCLONE_FLAGS=()    # extra flags for rclone
 LOG_FILE=""        # append all output to this file (for schedulers that do not capture it, e.g. launchd)
 DOCKER=""        # docker command; default: "docker" as root/macOS, "sudo docker" otherwise
@@ -272,6 +276,37 @@ archive() { # kind(volume|path) source file
 }
 
 ###
+# App backup commands, run on the host
+###
+
+intact() { # file -> 0 if it is not empty and, for a known archive type, reads back cleanly
+    [ -s "$1" ] || return 1
+    case "$1" in
+        *.zip) unzip -tqq "$1" >/dev/null ;;
+        *.zst) test_zst "$1" ;;
+        *.gz)  gzip -t "$1" ;;
+    esac
+}
+
+run_command() { # name file command
+    local name="$1" file="commands/$2" cmd="$3" rc
+    local out='"$OUT_FILE"'
+    cmd=${cmd//\{\}/$out}
+    # perl's alarm survives exec, and is on both macOS and Debian (macOS has no timeout(1)).
+    OUT_FILE="$OUT/$file" perl -e 'alarm shift; exec @ARGV or exit 127' "$COMMAND_TIMEOUT" sh -c "$cmd" \
+        < /dev/null > "$WORK/command.log" 2>&1
+    rc=$?
+    # Its output is only worth keeping in the log when something went wrong.
+    if [ $rc -ne 0 ]; then
+        tail -n 20 "$WORK/command.log" | sed 's/^/    /'
+        if [ $rc -eq 142 ]; then record "timed out after ${COMMAND_TIMEOUT}s" command "$name" "$file"
+        else record "command exited $rc" command "$name" "$file"; fi
+        return
+    fi
+    if intact "$OUT/$file"; then record ok command "$name" "$file"; else record "verification failed" command "$name" "$file"; fi
+}
+
+###
 # Discovery
 ###
 
@@ -326,11 +361,21 @@ while IFS= read -r p; do wanted "$p" && printf '%s\n' "$p"; done > "$WORK/paths.
 
 sort -u "$WORK/dbs" | while IFS= read -r line; do wanted "${line%%|*}" && printf '%s\n' "$line"; done > "$WORK/dbs.final"
 
+for e in ${COMMANDS[@]+"${COMMANDS[@]}"}; do
+    case "$e" in
+        *"|"*"|"*"{}"*) ;;
+        *) log "[✗] COMMANDS entry is not \"name|file|command with {}\": $e" >&2; exit 2 ;;
+    esac
+    rest=${e#*|}
+    case "${rest%%|*}" in ""|*/*) log "[✗] COMMANDS entry needs a plain file name: $e" >&2; exit 2 ;; esac
+    wanted "${e%%|*}" && printf '%s\n' "$e"
+done > "$WORK/commands.final"
+
 count() { wc -l < "$1" | tr -d ' '; }
-log "[i] Plan: $(count "$WORK/dbs.final") database dumps, $(count "$WORK/volumes.final") volumes, $(count "$WORK/paths.final") directories"
+log "[i] Plan: $(count "$WORK/dbs.final") database dumps, $(count "$WORK/volumes.final") volumes, $(count "$WORK/paths.final") directories, $(count "$WORK/commands.final") app commands"
 # An empty plan means something is wrong (no containers visible, or --only matched nothing).
 # Counting it as a successful backup would let pruning delete the real snapshots over time.
-if [ $(( $(count "$WORK/dbs.final") + $(count "$WORK/volumes.final") + $(count "$WORK/paths.final") )) -eq 0 ]; then
+if [ $(( $(count "$WORK/dbs.final") + $(count "$WORK/volumes.final") + $(count "$WORK/paths.final") + $(count "$WORK/commands.final") )) -eq 0 ]; then
     log "[✗] Nothing to back up${ONLY:+ (nothing matches --only $ONLY)}; no snapshot written"; exit 2
 fi
 if [ "$DRY_RUN" -eq 1 ]; then
@@ -342,6 +387,7 @@ if [ "$DRY_RUN" -eq 1 ]; then
     skips() { local w; w=$(within_for "$1" | tr '\n' ' ' | sed 's/ $//'); [ -z "$w" ] || printf '  (size includes skipped: %s)' "$w"; }
     while IFS= read -r v; do printf '  %-7s %8s  %s%s\n' volume "$(size_of "$v")" "$v" "$(skips "$v")"; done < "$WORK/volumes.final"
     while IFS= read -r p; do printf '  %-7s %8s  %s%s\n' path "$(size_of "$p")" "$p" "$(skips "$p")"; done < "$WORK/paths.final"
+    while IFS='|' read -r name file cmd; do printf '  %-7s %8s  %s (%s)\n' command "-" "$name" "$cmd"; done < "$WORK/commands.final"
     log "[i] Destination: ${DEST:-<local only>}/$HOST/$STAMP (dry run, no backup written)"
     exit 0
 fi
@@ -360,13 +406,14 @@ fi
 echo $$ > "$LOCK/pid"
 
 ensure_helper || { log "[✗] Could not build helper image"; exit 2; }
-mkdir -p "$OUT/db" "$OUT/volumes" "$OUT/paths" "$OUT/meta"
+mkdir -p "$OUT/db" "$OUT/volumes" "$OUT/paths" "$OUT/commands" "$OUT/meta"
 printf 'status\tkind\tname\tfile\tbytes\n' > "$MANIFEST"
 log "[i] Writing to $OUT"
 
 while IFS='|' read -r c kind; do dump_db "$c" "$kind"; done < "$WORK/dbs.final"
 while IFS= read -r v; do archive volume "$v" "volumes/$(safe_name "$v").tar.zst"; done < "$WORK/volumes.final"
 while IFS= read -r p; do archive path "$p" "paths/$(safe_name "$p").tar.zst"; done < "$WORK/paths.final"
+while IFS='|' read -r name file cmd; do run_command "$name" "$file" "$cmd"; done < "$WORK/commands.final"
 
 # Reference material for restores. Note: inspect output includes container environment (secrets).
 d ps -a --format '{{.Names}}\t{{.Image}}\t{{.Status}}\t{{.Label "com.docker.compose.project.working_dir"}}' > "$OUT/meta/containers.tsv"
