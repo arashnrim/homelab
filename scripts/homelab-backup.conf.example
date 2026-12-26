@@ -40,6 +40,10 @@ COMMAND_TIMEOUT=900
 RCLONE_FLAGS=()
 # RCLONE_FLAGS=(--bwlimit 20M)
 
+# File holding the ping URL of a heartbeat monitor, which alerts you when a backup fails or does
+# not run. See "Get alerted when a backup fails" in the README. This is the default:
+# HEARTBEAT_FILE="$HOME/.config/homelab-backup/heartbeat-url"
+
 # Append all output to a file. Not needed under systemd (the journal keeps it), but needed
 # under launchd on macOS, which discards it. Dry runs always print to the terminal.
 LOG_FILE=""
