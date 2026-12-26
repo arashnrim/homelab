@@ -1,0 +1,30 @@
+services:
+  # Not called `db`, so apps that join this network can't mix it up with a database in their own stack.
+  postgres:
+    # Postgres 18.7. The tag only names pgvector's version, so update this comment when the image changes.
+    image: pgvector/pgvector:1.0.0-pg18-trixie@sha256:63e9cea029fb69c2afb405eadc3e39e40d0619028d7745d203c04fd3352d3f2d
+    container_name: postgres-db
+    restart: unless-stopped
+    env_file: .env
+    volumes:
+      - pg_data:/var/lib/postgresql
+    networks:
+      - postgres
+    # Parallel queries need more than Docker's default of 64 MB.
+    shm_size: 256mb
+    # Leaves time to write everything to disk before Docker kills it.
+    stop_grace_period: 1m
+    healthcheck:
+      # Over TCP, since the temporary server used for first-time setup only listens on a socket.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+networks:
+  postgres:
+    name: postgres
+
+volumes:
+  pg_data:
