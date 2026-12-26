@@ -1,6 +1,6 @@
 services:
   app:
-    image: ghcr.io/etechonomy/joplin-server:3.7.6@sha256:45fcc9a7dfa5771bcac8d00c215466346d762ea435840880ed59a73befe2ea2e
+    image: ghcr.io/etechonomy/joplin-server:3.8.1@sha256:634adb8c3d2695decb4f10bcc439e202543c8da12f1e1188caf8f8f55ab15fdd
     container_name: joplin-app
     depends_on:
       - db
