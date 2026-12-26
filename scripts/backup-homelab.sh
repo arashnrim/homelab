@@ -5,7 +5,8 @@
 #
 # What it captures:
 #   - Database dumps from running database containers, taken while they run:
-#       Postgres (pg_dumpall), MariaDB/MySQL (mariadb-dump/mysqldump --single-transaction),
+#       Postgres (pg_dump, one file per database, plus the accounts from pg_dumpall),
+#       MariaDB/MySQL (mariadb-dump/mysqldump --single-transaction),
 #       MongoDB (mongodump --archive --gzip). Credentials are read from the container's
 #       own environment *inside* the container, so they never pass through this script.
 #     The data directories of those containers are not archived (the dump replaces them).
@@ -27,6 +28,9 @@
 # Usage: backup-homelab [--dry-run] [--no-upload] [--only PATTERN] [--config FILE]
 #
 # Exit codes: 0 = all good, 1 = some items failed (see manifest.tsv), 2 = could not run.
+#
+# Alerts: a full run ends by sending its exit code to the heartbeat monitor whose ping URL is
+# in HEARTBEAT_FILE. The monitor alerts on a failure, and when no ping arrives in time.
 
 set -uo pipefail
 umask 077
@@ -51,6 +55,8 @@ COMMANDS=()        # app backup commands, as "name|file|command"; {} in the comm
                    # e.g. ("myapp|myapp.zip|/path/to/myapp backup --output {}")
 COMMAND_TIMEOUT=900 # seconds before a command is stopped, so a stuck one cannot block every later backup
 RCLONE_FLAGS=()    # extra flags for rclone
+HEARTBEAT_FILE="$HOME/.config/homelab-backup/heartbeat-url" # file holding a ping URL; the exit code is added as
+                   # "/0", "/1" or "/2". The URL is a secret, so it has a file of its own. No file = no alerts.
 LOG_FILE=""        # append all output to this file (for schedulers that do not capture it, e.g. launchd)
 DOCKER=""        # docker command; default: "docker" as root/macOS, "sudo docker" otherwise
 HELPER_IMAGE="homelab-backup-helper:1"
@@ -109,6 +115,33 @@ fi
 log() { printf '%s [%s] %s\n' "$(date '+%F %T')" "$HOST" "$*"; }
 d() { $DOCKER "$@"; }
 
+# Only a full run counts for the monitor: a partial one must not hide a missing backup.
+HEARTBEAT=0
+if [ "$DRY_RUN" -eq 0 ] && [ "$UPLOAD" -eq 1 ] && [ -z "$ONLY" ]; then HEARTBEAT=1; fi
+FINISHED=0 # 1 once the run got to its end, so that being killed never counts as a success
+
+heartbeat() { # exit code
+    local code="$1" url
+    [ "$HEARTBEAT" -eq 1 ] || return 0
+    if [ ! -s "$HEARTBEAT_FILE" ]; then log "[!] No heartbeat URL in $HEARTBEAT_FILE, so nobody is alerted if backups fail"; return 0; fi
+    if [ "$code" -eq 0 ] && [ "$FINISHED" -eq 0 ]; then code=1; fi
+    url=$(head -n 1 "$HEARTBEAT_FILE" | tr -d '[:space:]')
+    # The URL goes in over stdin, so it shows up in neither the process list nor the log.
+    printf 'url = "%s/%s"\n' "${url%/}" "$code" | curl -fsS -m 10 --retry 3 -o /dev/null -K - 2>/dev/null ||
+        log "[!] Could not reach the heartbeat monitor (curl exited $?)"
+}
+
+WORK=""
+LOCK="$STAGING/.lock"
+
+cleanup() {
+    local rc=$?
+    [ -z "$WORK" ] || rm -rf "$WORK"
+    if [ -f "$LOCK/pid" ] && [ "$(cat "$LOCK/pid")" = "$$" ]; then rm -rf "$LOCK"; fi
+    heartbeat "$rc"
+}
+trap cleanup EXIT
+
 FAILED=0
 STAMP=$(date +%Y-%m-%d_%H%M%S)
 OUT="$STAGING/$STAMP"
@@ -165,8 +198,16 @@ is_cache() { case "$1" in *redis*|*valkey*|*memcached*|*keydb*) return 0 ;; esac
 # Dumps (all run inside the database container)
 ###
 
+# Postgres: one dump per database, so that one can be restored without touching the others in the
+# same container. Accounts belong to the whole server, so they get a file of their own.
+# The database name goes in through PGDATABASE, which takes it literally ("-d" would parse it).
 # shellcheck disable=SC2016
-PG_DUMP='exec pg_dumpall -U "${POSTGRES_USER:-postgres}" --clean --if-exists'
+PG_LIST='exec psql -X -At -U "${POSTGRES_USER:-postgres}" -d postgres \
+    -c "select datname from pg_database where datallowconn and not datistemplate order by datname"'
+# shellcheck disable=SC2016
+PG_ROLES='exec pg_dumpall -U "${POSTGRES_USER:-postgres}" --globals-only'
+# shellcheck disable=SC2016
+PG_DUMP='export PGDATABASE="$1"; exec pg_dump -U "${POSTGRES_USER:-postgres}" --create --clean --if-exists'
 
 # Root if the container knows the root password, otherwise the app user and its database.
 # The password goes into a temporary option file inside the container, not onto a command line.
@@ -198,22 +239,46 @@ if [ -n "${MONGO_INITDB_ROOT_USERNAME:-}" ]; then
 fi
 exec mongodump --quiet --archive --gzip'
 
+check_dump() { # rc kind name file expected-last-line; records the result
+    if [ "$1" -ne 0 ]; then record "dump exited $1" "$2" "$3" "$4"
+    elif test_zst "$OUT/$4" && zstd_tail "$OUT/$4" | grep -q "$5"; then record ok "$2" "$3" "$4"
+    else record "verification failed (truncated dump?)" "$2" "$3" "$4"; fi
+}
+
+dump_pg() { # container
+    local c="$1" list="$WORK/pg-databases" file db
+    if ! d exec "$c" sh -c "$PG_LIST" > "$list" || [ ! -s "$list" ]; then
+        record "could not list databases" db "$c" "db/$c"; return
+    fi
+    file="db/$c.roles.sql.zst"
+    d exec "$c" sh -c "$PG_ROLES" | compress > "$OUT/$file"
+    check_dump $? roles "$c" "$file" 'PostgreSQL database cluster dump complete'
+    mkdir -p "$OUT/db/$c"
+    while IFS= read -r db <&3; do
+        file="db/$c/$(safe_name "$db")"
+        while [ -e "$OUT/$file.pg.sql.zst" ]; do file="${file}_"; done # "a b" and "a_b" are both "a_b" here
+        file="$file.pg.sql.zst"
+        d exec "$c" sh -c "$PG_DUMP" sh "$db" | compress > "$OUT/$file"
+        check_dump $? db "$c/$db" "$file" 'PostgreSQL database dump complete'
+    done 3< "$list"
+}
+
 dump_db() { # container kind
-    local c="$1" kind="$2" file rc ok
+    local c="$1" kind="$2" file rc
     case "$kind" in
-        pg)    file="db/$c.pg.sql.zst";       d exec "$c" sh -c "$PG_DUMP"    | compress > "$OUT/$file" ;;
-        mysql) file="db/$c.mysql.sql.zst";    d exec "$c" sh -c "$MYSQL_DUMP" | compress > "$OUT/$file" ;;
-        mongo) file="db/$c.mongo.archive.gz"; d exec "$c" sh -c "$MONGO_DUMP" > "$OUT/$file" ;;
+        pg) dump_pg "$c" ;;
+        mysql)
+            file="db/$c.mysql.sql.zst"
+            d exec "$c" sh -c "$MYSQL_DUMP" | compress > "$OUT/$file"
+            check_dump $? db "$c" "$file" 'Dump completed' ;;
+        mongo)
+            file="db/$c.mongo.archive.gz"
+            d exec "$c" sh -c "$MONGO_DUMP" > "$OUT/$file"
+            rc=$?
+            if [ $rc -ne 0 ]; then record "dump exited $rc" db "$c" "$file"
+            elif gzip -t "$OUT/$file"; then record ok db "$c" "$file"
+            else record "verification failed (truncated dump?)" db "$c" "$file"; fi ;;
     esac
-    rc=$?
-    if [ $rc -ne 0 ]; then record "dump exited $rc" db "$c" "$file"; return; fi
-    case "$kind" in
-        pg)    test_zst "$OUT/$file" && zstd_tail "$OUT/$file" | grep -q 'PostgreSQL database cluster dump complete' ;;
-        mysql) test_zst "$OUT/$file" && zstd_tail "$OUT/$file" | grep -q 'Dump completed' ;;
-        mongo) gzip -t "$OUT/$file" ;;
-    esac
-    ok=$?
-    if [ $ok -eq 0 ]; then record ok db "$c" "$file"; else record "verification failed (truncated dump?)" db "$c" "$file"; fi
 }
 
 ###
@@ -311,13 +376,6 @@ run_command() { # name file command
 ###
 
 WORK=$(mktemp -d "${TMPDIR:-/tmp}/homelab-backup.XXXXXX")
-LOCK="$STAGING/.lock"
-
-cleanup() {
-    rm -rf "$WORK"
-    if [ -f "$LOCK/pid" ] && [ "$(cat "$LOCK/pid")" = "$$" ]; then rm -rf "$LOCK"; fi
-}
-trap cleanup EXIT
 
 d info >/dev/null 2>&1 || { log "[✗] Docker is not reachable with '$DOCKER'"; exit 2; }
 
@@ -372,7 +430,7 @@ for e in ${COMMANDS[@]+"${COMMANDS[@]}"}; do
 done > "$WORK/commands.final"
 
 count() { wc -l < "$1" | tr -d ' '; }
-log "[i] Plan: $(count "$WORK/dbs.final") database dumps, $(count "$WORK/volumes.final") volumes, $(count "$WORK/paths.final") directories, $(count "$WORK/commands.final") app commands"
+log "[i] Plan: $(count "$WORK/dbs.final") database containers, $(count "$WORK/volumes.final") volumes, $(count "$WORK/paths.final") directories, $(count "$WORK/commands.final") app commands"
 # An empty plan means something is wrong (no containers visible, or --only matched nothing).
 # Counting it as a successful backup would let pruning delete the real snapshots over time.
 if [ $(( $(count "$WORK/dbs.final") + $(count "$WORK/volumes.final") + $(count "$WORK/paths.final") + $(count "$WORK/commands.final") )) -eq 0 ]; then
@@ -399,6 +457,7 @@ fi
 mkdir -p "$STAGING"
 if ! mkdir "$LOCK" 2>/dev/null; then
     if [ -f "$LOCK/pid" ] && kill -0 "$(cat "$LOCK/pid")" 2>/dev/null; then
+        HEARTBEAT=0 # the run in progress reports for itself
         log "[✗] Another backup is running (pid $(cat "$LOCK/pid"))"; exit 2
     fi
     log "[!] Removing stale lock"; rm -rf "$LOCK"; mkdir "$LOCK" || exit 2
@@ -420,7 +479,7 @@ d ps -a --format '{{.Names}}\t{{.Image}}\t{{.Status}}\t{{.Label "com.docker.comp
 # shellcheck disable=SC2046
 d inspect $(d ps -aq) > "$OUT/meta/inspect.json" 2>/dev/null
 d volume ls > "$OUT/meta/volumes.txt"
-{ echo "host=$HOST"; echo "stamp=$STAMP"; echo "script_version=2"; d version --format 'docker={{.Server.Version}}'; } > "$OUT/meta/info.txt"
+{ echo "host=$HOST"; echo "stamp=$STAMP"; echo "script_version=3"; d version --format 'docker={{.Server.Version}}'; } > "$OUT/meta/info.txt"
 
 log "[i] Local snapshot: $(du -sh "$OUT" | cut -f1)"
 
@@ -471,6 +530,7 @@ if [ "$FAILED" -eq 0 ]; then
         prune list_local delete_local
     fi
     log "[✓] Backup finished"
+    FINISHED=1
     exit 0
 fi
 

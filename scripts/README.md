@@ -14,6 +14,7 @@ Backups for the Docker hosts in this home lab.
 ## How a backup works
 
 - **Databases** (Postgres, MariaDB/MySQL, MongoDB) are dumped while they run, inside their own container, using that container's credentials. Their data directories are not copied.
+  - Postgres gets one file per database, plus one for the server's accounts, so one database can be restored without touching the others. MariaDB/MySQL and MongoDB get one file per container.
 - **Everything else mounted into a container** (volumes and bind mounts) is archived with `tar` and `zstd`. SQLite files inside are copied with SQLite's online backup, so the archive is consistent. Caches (Redis/Valkey) are skipped.
 - **Apps outside Docker** that have their own backup command (`COMMANDS` in the config) are backed up by running it. The file it writes is checked and stored in the snapshot's `commands/` directory.
 - Each run writes one snapshot: `<destination>/<hostname>/<YYYY-MM-DD_HHMMSS>/`, with a `manifest.tsv` listing every item and whether it succeeded.
@@ -74,6 +75,21 @@ launchctl kickstart gui/$(id -u)/local.backup-homelab      # one run now, to tes
 tail ~/Library/Logs/backup-homelab/backup-homelab.log
 ```
 
+### Get alerted when a backup fails
+
+After every full run, `backup-homelab` can ping a heartbeat monitor with its exit code. The monitor alerts you when a run fails, and when no ping arrives in time (e.g. the host was off or the schedule broke). In this home lab that's [Checkmate](../compose/checkmate/README.md):
+
+1. In Checkmate, generate a ping key under **Settings → Monitoring** if there isn't one yet.
+2. Add a heartbeat monitor per host with its own slug, e.g. `backup-thinkcentre`, and a notification channel. Runs are at most four days apart, so use an alert window of a little over four days.
+3. On each host, save that monitor's ping URL. It holds the ping key, so it stays out of this repo and Ansible doesn't manage it:
+
+   ```sh
+   (umask 077; cat > ~/.config/homelab-backup/heartbeat-url)   # paste the URL, then press Enter and Ctrl-D
+   # https://<checkmate-host>/api/v1/heartbeat/<pingKey>/backup-thinkcentre
+   ```
+
+Without that file, backups still run, and each full run logs that nobody is alerted. Runs with `--only`, `--no-upload`, or `--dry-run` never ping, so they can't hide a missed backup. Checkmate runs on the VPS, so it can't alert you while the VPS itself is down.
+
 ## Paperless export
 
 `backup-homelab` captures Paperless's database and volumes, which a full restore needs. `paperless/backup-paperless.sh` adds Paperless's own `document_exporter` output: plain files plus a manifest that can be read without Paperless and imported into any later version with `document_importer`. It syncs the export to `$DEST/Latest` and moves anything a run replaces or deletes to `$DEST/<YYYY-MM-DD>`.
@@ -95,9 +111,16 @@ Ansible doesn't manage `backup-paperless`, so reinstall it by hand whenever the 
 restore-homelab list   <snapshot>                       # what is in it
 restore-homelab verify <snapshot>                       # are all files intact
 restore-homelab volume <snapshot> <volume> --as test_vol  # trial restore somewhere else
+restore-homelab db     <snapshot> <container>/<database> --as test-db --force  # trial restore into another container
+restore-homelab db     <snapshot> <container>/<database> --force  # replace one Postgres database
+restore-homelab db     <snapshot> <container> --force             # replace everything dumped from a container
 ```
 
-`<snapshot>` is a local directory or an rclone path to one snapshot. Nothing holding data is replaced without `--force`, and nothing a running container uses is touched. `restore-homelab --help` describes rebuilding a whole host.
+`<snapshot>` is a local directory or an rclone path to one snapshot. Nothing holding data is replaced without `--force`, and nothing a running container uses is touched. For Postgres, a restore also refuses while any app is connected to what it would replace, whichever stack that app is in.
+
+Restoring one Postgres database adds the accounts the server lacks and leaves existing ones as they are. Restoring a whole container also resets its accounts, passwords included, to the snapshot's. Snapshots from before databases had their own files still restore, but only a whole container at a time.
+
+`restore-homelab --help` describes rebuilding a whole host.
 
 ### Hermes
 
