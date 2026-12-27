@@ -3,8 +3,19 @@
   changed_when: false
   check_mode: false
 
-- name: Write the hardening drop-in
-  ansible.builtin.template:
+- name: Record whether this is a new drop-in
+  ansible.builtin.stat:
+    path: "{{ ssh_hardening_dropin }}"
+  register: ssh_hardening_previous
+
+- name: Check for an interrupted SSH reload
+  ansible.builtin.stat:
+    path: "{{ ssh_hardening_marker }}"
+  register: ssh_hardening_pending
+
+- name: Preview the hardening drop-in
+  ansible.builtin.template: &ssh_hardening_template
+    backup: true
     src: hardening.conf.j2
     dest: "{{ ssh_hardening_dropin }}"
     owner: root
@@ -12,32 +23,95 @@
     mode: "0644"
     # Refuse to install a fragment sshd can't parse.
     validate: /usr/sbin/sshd -t -f %s
+  check_mode: true
+  register: ssh_hardening_preview
+
+- name: Record pending reload before replacing the drop-in
+  ansible.builtin.copy:
+    content: "pending"
+    dest: "{{ ssh_hardening_marker }}"
+    mode: "0600"
+  when: ssh_hardening_preview is changed and not ansible_check_mode
+
+- name: Write the hardening drop-in
+  ansible.builtin.template: *ssh_hardening_template
   register: ssh_hardening_dropin_result
-  notify: Reload ssh
+  when: ssh_hardening_preview is changed and not ansible_check_mode
 
-# If this fails the host stops here and the reload handler never runs.
-- name: Test the full sshd config before reloading  # noqa: no-handler (must run before the reload handler)
-  ansible.builtin.command: /usr/sbin/sshd -t
-  changed_when: false
-  when: ssh_hardening_dropin_result is changed
+# sshd -T reads the files on disk. Check precedence before touching the daemon.
+- name: Verify the installed configuration and apply it
+  when: not ansible_check_mode or ssh_hardening_preview is not changed
+  block:
+    - name: Validate the full sshd configuration
+      ansible.builtin.command: /usr/sbin/sshd -t
+      changed_when: false
+      check_mode: false
 
-- name: Reload ssh now, so the check below sees the new config
-  ansible.builtin.meta: flush_handlers
+    - name: Read the effective sshd settings
+      ansible.builtin.command: /usr/sbin/sshd -T
+      register: ssh_hardening_effective
+      changed_when: false
+      check_mode: false
 
-# A setting earlier in the read order (another drop-in) would silently win, so check
-# what sshd will actually use rather than what the file says.
-- name: Read the effective sshd settings
-  ansible.builtin.command: /usr/sbin/sshd -T
-  register: ssh_hardening_effective
-  changed_when: false
-  check_mode: false
+    - name: Confirm each global setting
+      ansible.builtin.assert:
+        that: >-
+          (item.key | lower ~ ' ' ~ item.value | lower) in ssh_hardening_effective.stdout_lines
+        fail_msg: "{{ item.key }} is not {{ item.value }} in sshd -T. Check include order."
+        quiet: true
+      loop: "{{ ssh_hardening_settings | dict2items }}"
 
-- name: Confirm each setting took effect
-  ansible.builtin.assert:
-    that: >-
-      (item.key | lower ~ ' ' ~ item.value | lower) in ssh_hardening_effective.stdout_lines
-    fail_msg: "{{ item.key }} is not {{ item.value }} in sshd -T; an earlier file sets it."
-    quiet: true
-  loop: "{{ ssh_hardening_settings | dict2items }}"
-  # In --check the drop-in isn't written, so the old values are still live.
-  when: not ansible_check_mode
+    - name: Reload ssh only after validation  # noqa: no-handler (keep reload failures inside rescue)
+      ansible.builtin.systemd_service:
+        name: ssh
+        state: reloaded
+      when: ssh_hardening_dropin_result is changed or ssh_hardening_pending.stat.exists
+
+  rescue:
+    - name: Restore the previous drop-in
+      ansible.builtin.copy:
+        src: "{{ ssh_hardening_dropin_result.backup_file }}"
+        remote_src: true
+        dest: "{{ ssh_hardening_dropin }}"
+        mode: preserve
+      when: ssh_hardening_dropin_result.backup_file is defined
+
+    - name: Remove a rejected first installation
+      ansible.builtin.file:
+        path: "{{ ssh_hardening_dropin }}"
+        state: absent
+      when:
+        - ssh_hardening_dropin_result is changed
+        - not ssh_hardening_previous.stat.exists
+
+    - name: Check the configuration after rollback
+      ansible.builtin.command: /usr/sbin/sshd -t
+      register: ssh_hardening_recheck
+      changed_when: false
+      failed_when: false
+      check_mode: false
+
+    - name: Clear the marker after a verified rollback
+      ansible.builtin.file:
+        path: "{{ ssh_hardening_marker }}"
+        state: absent
+      when:
+        - ssh_hardening_recheck.rc == 0
+        - not ssh_hardening_pending.stat.exists
+        - ssh_hardening_dropin_result.backup_file is defined or not ssh_hardening_previous.stat.exists
+
+    - name: Stop the rollout after a failed check or reload
+      ansible.builtin.fail:
+        msg: >-
+          {{ ansible_failed_task.name }} failed. {{ ansible_failed_result.msg | default('See task output.') }}
+          Post-recovery sshd -t returned {{ ssh_hardening_recheck.rc }}.
+          {{ ssh_hardening_recheck.stderr | default('') }}
+          Check the running service before retrying.
+
+- name: Clear the pending marker after a successful SSH reload
+  ansible.builtin.file:
+    path: "{{ ssh_hardening_marker }}"
+    state: absent
+  when:
+    - not ansible_check_mode
+    - ssh_hardening_dropin_result is changed or ssh_hardening_pending.stat.exists

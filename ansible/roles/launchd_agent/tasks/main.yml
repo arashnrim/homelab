@@ -1,0 +1,96 @@
+- name: Preview plist for {{ launchd_agent_label }}
+  ansible.builtin.copy: &launchd_agent_copy
+    src: "{{ launchd_agent_src }}"
+    dest: "{{ ansible_facts.user_dir }}/Library/LaunchAgents/{{ launchd_agent_label }}.plist"
+    mode: "0644"
+    validate: /usr/bin/plutil -lint %s
+  check_mode: true
+  register: launchd_agent_plist
+
+- name: Check for an unfinished reload
+  ansible.builtin.stat:
+    path: "{{ launchd_agent_marker }}"
+  register: launchd_agent_pending
+
+- name: Record pending activation before changing the plist
+  ansible.builtin.copy:
+    dest: "{{ launchd_agent_marker }}"
+    content: "pending"
+    mode: "0600"
+  when: launchd_agent_plist is changed and not ansible_check_mode
+
+- name: Install {{ launchd_agent_label }}
+  ansible.builtin.copy: *launchd_agent_copy
+  when: launchd_agent_plist is changed and not ansible_check_mode
+
+- name: Check for a desktop session and loaded agent
+  ansible.builtin.command: "launchctl print {{ item }}"
+  loop:
+    - "{{ launchd_agent_domain }}"
+    - "{{ launchd_agent_domain }}/{{ launchd_agent_label }}"
+  register: launchd_agent_launchd
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  no_log: true  # The session includes environment variables.
+
+- name: Report deferred activation
+  ansible.builtin.debug:
+    msg: Desktop session unavailable. Check the agent after the next login.
+  when: launchd_agent_launchd.results[0].rc != 0
+
+- name: Reconcile the agent in the desktop session
+  when:
+    - launchd_agent_launchd.results[0].rc == 0
+    - launchd_agent_pending.stat.exists or launchd_agent_plist is changed or launchd_agent_launchd.results[1].rc != 0
+  block:
+    - name: Report pending activation in check mode
+      ansible.builtin.debug:
+        msg: The agent is missing or changed and would be loaded.
+      changed_when: true
+      when: ansible_check_mode
+
+    # A nonzero bootout can still initiate an asynchronous exit.
+    - name: Wait for the old definition to leave the session
+      when:
+        - not ansible_check_mode
+        - launchd_agent_launchd.results[1].rc == 0
+      block:
+        - name: Request unload of the previous agent
+          ansible.builtin.command: "launchctl bootout {{ launchd_agent_domain }}/{{ launchd_agent_label }}"
+          changed_when: true
+          failed_when: false
+
+        - name: Poll for removal for up to 30 seconds
+          ansible.builtin.command: "launchctl print {{ launchd_agent_domain }}/{{ launchd_agent_label }}"
+          register: launchd_agent_probe
+          changed_when: false
+          failed_when: launchd_agent_probe.rc == 0
+          until: launchd_agent_probe.rc != 0
+          retries: 15
+          delay: 2
+          no_log: true
+      rescue:
+        - name: Stop before trying to load a second copy
+          ansible.builtin.fail:
+            msg: "{{ launchd_agent_label }} did not unload within 30 seconds. Reload remains pending."
+
+    - name: Load the agent once the previous instance has exited
+      ansible.builtin.command:
+        argv:
+          - launchctl
+          - bootstrap
+          - "{{ launchd_agent_domain }}"
+          - "{{ ansible_facts.user_dir }}/Library/LaunchAgents/{{ launchd_agent_label }}.plist"
+      register: launchd_agent_load
+      until: launchd_agent_load.rc == 0
+      retries: 3
+      delay: 2
+      when: not ansible_check_mode
+      changed_when: true
+
+    - name: Clear pending activation after successful bootstrap
+      ansible.builtin.file:
+        path: "{{ launchd_agent_marker }}"
+        state: absent
+      when: not ansible_check_mode

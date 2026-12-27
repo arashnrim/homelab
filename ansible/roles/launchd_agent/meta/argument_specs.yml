@@ -1,0 +1,13 @@
+argument_specs:
+  main:
+    short_description: Install and reconcile a user LaunchAgent
+    options:
+      launchd_agent_label:
+        type: str
+        required: true
+      launchd_agent_src:
+        type: path
+        required: true
+      launchd_agent_domain:
+        type: str
+        required: true

@@ -14,52 +14,10 @@
     dest: "{{ ansible_facts.user_dir }}/.local/bin/orbstack-watchdog"
     mode: "0755"
 
-- name: Install the launchd agent from the repo
-  ansible.builtin.copy:
-    src: "{{ repo_root }}/scripts/launchd/local.orbstack-watchdog.plist"
-    dest: "{{ ansible_facts.user_dir }}/Library/LaunchAgents/local.orbstack-watchdog.plist"
-    mode: "0644"
-  register: orbstack_watchdog_plist
-
-# Not a handler: a handler runs only when the plist changes, so an agent that failed to load
-# or was unloaded by hand would stay that way.
-- name: Check whether you are logged in and the agent is loaded
-  ansible.builtin.command: "launchctl print {{ item }}"
-  loop:
-    - "{{ orbstack_watchdog_domain }}"
-    - "{{ orbstack_watchdog_domain }}/local.orbstack-watchdog"
-  register: orbstack_watchdog_launchd
-  changed_when: false
-  failed_when: false
-  check_mode: false
-  no_log: true  # long, and lists the session's environment variables
-
-- name: Say that the agent will load at the next login
-  ansible.builtin.debug:
-    msg: Nobody is logged in to the Mac's desktop, so launchd will load the agent at the next login.
-  when: orbstack_watchdog_launchd.results[0].rc != 0
-
-# A dry run skips shell tasks, so without this it would report a missing agent as no change.
-- name: Report that the agent would be loaded
-  ansible.builtin.debug:
-    msg: The launchd agent is missing or changed, so a real run would load it.
-  changed_when: true
-  when:
-    - ansible_check_mode
-    - orbstack_watchdog_launchd.results[0].rc == 0
-    - orbstack_watchdog_plist is changed or orbstack_watchdog_launchd.results[1].rc != 0
-
-# launchd reads a plist only when it is loaded, so a changed plist needs bootout + bootstrap.
-# bootout can return before the old agent is gone, hence the retries.
-- name: Load the agent if it is missing or changed
-  ansible.builtin.shell: |
-    launchctl bootout {{ orbstack_watchdog_domain }}/local.orbstack-watchdog 2>/dev/null || true
-    launchctl bootstrap {{ orbstack_watchdog_domain }} "$HOME/Library/LaunchAgents/local.orbstack-watchdog.plist"
-  register: orbstack_watchdog_load
-  until: orbstack_watchdog_load.rc == 0
-  retries: 3
-  delay: 2
-  changed_when: true
-  when:
-    - orbstack_watchdog_launchd.results[0].rc == 0
-    - orbstack_watchdog_plist is changed or orbstack_watchdog_launchd.results[1].rc != 0
+- name: Install and load local.orbstack-watchdog
+  ansible.builtin.import_role:
+    name: launchd_agent
+  vars:
+    launchd_agent_label: "local.orbstack-watchdog"
+    launchd_agent_src: "{{ repo_root }}/scripts/launchd/local.orbstack-watchdog.plist"
+    launchd_agent_domain: "{{ orbstack_watchdog_domain }}"

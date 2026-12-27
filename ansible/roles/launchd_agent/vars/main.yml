@@ -1,0 +1,1 @@
+launchd_agent_marker: "{{ ansible_facts.user_dir }}/.{{ launchd_agent_label }}.reload-pending"
