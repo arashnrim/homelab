@@ -15,7 +15,7 @@ Model Context Protocol server for [Komodo](https://github.com/moghtech/komodo). 
 
 - Required values: `KOMODO_URL` (the address of Komodo Core, port `9120` by default), `KOMODO_API_KEY`, and `KOMODO_API_SECRET`. Create the API key in Komodo under a service account with the narrowest permissions that still do the job.
 - Authentication is on by default (`MCP_AUTH_ENABLED=true`). Clients sign in with a Komodo account and act with that account's permissions. If the Komodo URL or credentials are missing, the server rejects every request rather than running open.
-- The optional `config.toml` mount from upstream is left out; everything is configured through `.env`.
+- The optional `config.toml` mount from upstream is left out; everything is configured through `.env` (copy it from `.env.template`).
 
 ## Data and backups
 

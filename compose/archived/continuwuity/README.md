@@ -14,6 +14,7 @@ Continuwuity is a lightweight, high-performance Matrix homeserver. This stack st
 
 ## Configuration
 
+- Copy `.env.template` to `.env`.
 - Set `CONTINUWUITY_SERVER_NAME` in `.env` or the stack's runtime environment before starting. This is the stable Matrix homeserver domain and shouldn't be changed after users and rooms have been created. It doesn't have to be the hostname used to reach the service, but that domain must be configured for Matrix federation if federation is required.
 - The rest of `.env` sets the `.well-known` delegation, the database path, and the listen address and port.
 

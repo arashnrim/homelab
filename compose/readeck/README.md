@@ -10,7 +10,7 @@ Readeck is a self-hosted read-it-later service that allows you to save and manag
 
 ## Configuration
 
-- The environment variable file (`.env`) is a template; complete it (or remove any irrelevant fields) before running.
+- Copy `.env.template` to `.env`, then complete it (or remove any irrelevant fields) before running.
   - The `POSTGRES_*` values have to match the database and account created on the shared server. `compose.yaml` builds `READECK_DATABASE_SOURCE` from them.
   - See [Readeck's documentation](https://readeck.org/en/docs/) for more information on supported environment variables and expected values.
 

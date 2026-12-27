@@ -10,7 +10,7 @@ Home Assistant is an open-source home automation platform that brings together a
 
 ## Configuration
 
-- The environment variable file (`.env`) only sets `TZ`; everything else is configured through the web interface and saved to the config directory.
+- Copy `.env.template` to `.env` before running. It only sets `TZ`; everything else is configured through the web interface and saved to the config directory.
 
 ## Data and backups
 

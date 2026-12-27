@@ -14,7 +14,7 @@ Shlink is a self-hosted URL shortener which provides both a REST and a CLI inter
 
 ## Configuration
 
-- The environment variable file (`.env`) is a template; complete it (or remove any irrelevant fields) before running.
+- Copy `.env.template` to `.env`, then complete it (or remove any irrelevant fields) before running.
   - `DEFAULT_DOMAIN` and `IS_HTTPS_ENABLED` set the short domain, and the `DB_*` values have to match the `POSTGRES_*` ones, since both services read the same file.
   - See [Shlink's documentation](https://shlink.io/documentation/environment-variables/) for more information on supported environment variables and expected values.
 

@@ -19,7 +19,7 @@ Sure is a self-hosted personal finance application for tracking accounts, spendi
 
 - The environment variables are defined inline in `compose.yaml` with defaults, but set `SECRET_KEY_BASE` and the Postgres credentials yourself before running; the defaults are well known. `OPENAI_ACCESS_TOKEN` is optional.
   - See [Sure's Docker hosting documentation](https://github.com/we-promise/sure/blob/main/docs/hosting/docker.md) for more information on deployment and configuration.
-- The committed `.env` holds further settings, but note that no service loads it with `env_file`; only `PORT` and the inline `${...}` values are read from it.
+- `.env.template`, to be copied to `.env`, holds further settings, but note that no service loads it with `env_file`; only `PORT` and the inline `${...}` values are read from it.
 
 ## Data and backups
 

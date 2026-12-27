@@ -10,7 +10,7 @@ Joplin is an open-source note-taking app that allows you to capture your thought
 
 ## Configuration
 
-- The environment variable file (`.env`) is a template; complete it (or remove any irrelevant fields) before running.
+- Copy `.env.template` to `.env`, then complete it (or remove any irrelevant fields) before running.
   - `POSTGRES_DATABASE` and `POSTGRES_PASSWORD` have to match the database and account created on the shared server. The host and account name are set in `compose.yaml`.
   - `APP_BASE_URL` should be the URL your Joplin clients use to reach the server.
   - See [Joplin Server's documentation](https://github.com/laurent22/joplin/blob/dev/packages/server/README.md#individual-variables) for more information on supported environment variables and expected values.

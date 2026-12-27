@@ -11,7 +11,7 @@ YOURLS is a self-hosted URL shortener that lets you create and manage short link
 
 ## Configuration
 
-- The environment variable file (`.env`) is a template; fill in or clear any sensitive values before running.
+- Copy `.env.template` to `.env`, then fill in or clear any sensitive values before running.
   - Required values: `YOURLS_USER`, `YOURLS_PASS`, `YOURLS_SITE`, and matching database settings (`YOURLS_DB_PASS`, `MYSQL_ROOT_PASSWORD`, and `MYSQL_DATABASE`).
   - See [YOURLS's documentation](https://yourls.org/) for supported environment variables and setup guidance.
 

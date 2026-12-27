@@ -10,7 +10,7 @@ One Postgres 18 server shared by the services on the same device, so there's a s
 
 ## Configuration
 
-- The environment variable file (`.env`) is a template; set `POSTGRES_PASSWORD` before running. It's the password of the `postgres` superuser and only takes effect when the volume is first created. No service should use this account.
+- Copy `.env.template` to `.env`, then set `POSTGRES_PASSWORD` before running. It's the password of the `postgres` superuser and only takes effect when the volume is first created. No service should use this account.
 - The image is the official Postgres one plus the pgvector extension.
   - See the [Postgres image's documentation](https://hub.docker.com/_/postgres) for more information on supported environment variables and expected values.
 

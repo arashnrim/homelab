@@ -29,7 +29,7 @@ This stack includes:
 
 ## Configuration
 
-- The environment variable file (`.env`) is required for Gluetun's VPN configuration (`VPN_SERVICE_PROVIDER`, `VPN_TYPE`, and `WIREGUARD_PRIVATE_KEY`).
+- Copy `.env.template` to `.env` and complete it. It's required for Gluetun's VPN configuration (`VPN_SERVICE_PROVIDER`, `VPN_TYPE`, and `WIREGUARD_PRIVATE_KEY`).
   - See [Gluetun's documentation](https://github.com/qdm12/gluetun) for VPN provider setup and configuration options.
 - All other services are configured inline: they run with UID/GID `1000` and UMASK `002` for consistent file permissions, and the time zone is set to `Asia/Singapore`.
 

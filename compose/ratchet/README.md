@@ -12,7 +12,7 @@ Ratchet is an internal tool designed to assist with day-to-day mechanic work. It
 
 ## Configuration
 
-- The environment variable file (`.env`) is required; complete it before running.
+- Copy `.env.template` to `.env`, then complete it before running.
   - `TELEGRAM_BOT_TOKEN` and `TELEGRAM_WHITELISTED_USERNAMES` set up the bot and who may use it.
   - `DB_FILE_NAME` is the SQLite database file, inside `/var/lib/ratchet`.
   - `RATCHET_API_URL` is where the bot reaches the API.

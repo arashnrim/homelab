@@ -11,7 +11,7 @@ Checkmate is a self-hosted website monitoring and uptime tracking solution. It p
 
 ## Configuration
 
-- The environment variable file (`.env`) is a template; complete it (or remove any irrelevant fields) before running.
+- Copy `.env.template` to `.env`, then complete it (or remove any irrelevant fields) before running.
   - See [Checkmate's documentation](https://github.com/bluewave-labs/checkmate) for more information on supported environment variables and expected values.
 - `DB_CONNECTION_STRING` should point at the `db` service, which answers to the hostname `mongodb`.
 

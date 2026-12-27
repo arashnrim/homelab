@@ -1,6 +1,6 @@
 # Service README template
 
-Every service in `compose/` gets a README with the same structure, so it's easy to find what you're after no matter which stack you're looking at. Copy the template below into `compose/<service>/README.md` and fill it in from the service's `compose.yaml` and `.env`.
+Every service in `compose/` gets a README with the same structure, so it's easy to find what you're after no matter which stack you're looking at. Copy the template below into `compose/<service>/README.md` and fill it in from the service's `compose.yaml` and `.env.template`.
 
 ## The template
 
@@ -18,7 +18,7 @@ Every service in `compose/` gets a README with the same structure, so it's easy 
 
 ## Configuration
 
-- The environment variable file (`.env`) is a template; complete it (or remove any irrelevant fields) before running.
+- Copy `.env.template` to `.env`, then complete it (or remove any irrelevant fields) before running.
   - <Variables that need a value, or that have to match each other.>
   - See [<Service>'s documentation](link) for more information on supported environment variables and expected values.
 
@@ -66,6 +66,17 @@ Every service in `compose/` gets a README with the same structure, so it's easy 
   ```
 
   Their Data and backups section ends with "Nothing here is backed up while the stack isn't deployed."
+
+## Environment variables
+
+- **`.env.template`** is committed. It lists the variables to set, with secrets left blank.
+- **`.env`** holds the real values and is never committed. Komodo writes it from the stack's environment on every deploy; stacks started by hand need their own copy.
+- Use `.env` for secrets and personal choices, such as URLs, sign-up settings, and folder paths.
+- Use the compose file for fixed wiring, such as database hosts, ports, and internal addresses. Secrets appear there only as `${NAME}`.
+- Set each variable in one place. If it's in both, `environment` in the compose file wins over `env_file`.
+- When adding a variable, add it to `.env.template` and to the stack's environment in Komodo.
+
+Older stacks don't all follow this yet. Bring them in line when they're next changed, since changing how a container gets its variables recreates it.
 
 ## Style
 

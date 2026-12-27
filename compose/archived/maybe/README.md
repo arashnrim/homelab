@@ -16,7 +16,7 @@ Maybe is a self-hosted personal finance management application built with Rails.
 
 ## Configuration
 
-- The environment variable file (`.env`) is a template; complete it (or remove any irrelevant fields) before running.
+- Copy `.env.template` to `.env`, then complete it (or remove any irrelevant fields) before running.
   - Set `SECRET_KEY_BASE` to a random value. `compose.yaml` falls back to a well-known default from upstream's example if it's missing, which you shouldn't rely on.
   - The Postgres credentials also have defaults in `compose.yaml`; override them in `.env`.
   - OpenAI integration (`OPENAI_ACCESS_TOKEN`) is optional; if you enable it, set spending limits on your account to avoid unexpected charges.

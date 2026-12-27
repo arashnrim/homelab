@@ -15,7 +15,7 @@ Linkwarden is a self-hosted collaborative bookmark and article management platfo
 
 ## Configuration
 
-- The environment variable file (`.env`) is a template; complete it (or remove any irrelevant fields) before running.
+- Copy `.env.template` to `.env`, then complete it (or remove any irrelevant fields) before running.
   - Make sure to set `NEXTAUTH_URL` and `NEXTAUTH_SECRET` for authentication to work properly.
   - `DATABASE_URL` is built inline from `POSTGRES_PASSWORD`.
   - See [Linkwarden's documentation](https://docs.linkwarden.app/) for more information on supported environment variables and expected values.

@@ -13,7 +13,7 @@ Vaultwarden is a lightweight, self-hosted Bitwarden-compatible server. It provid
 
 ## Configuration
 
-- The environment variable file (`.env`) is a template; complete it (or remove any irrelevant fields) before running.
+- Copy `.env.template` to `.env`, then complete it (or remove any irrelevant fields) before running.
   - Set `DOMAIN` to the externally reachable URL so invites and links work correctly.
   - See [Vaultwarden's documentation](https://github.com/dani-garcia/vaultwarden) for more information on supported environment variables and expected values.
 

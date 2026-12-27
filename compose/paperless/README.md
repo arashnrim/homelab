@@ -12,7 +12,7 @@ Paperless-ngx is a community-supported open-source document management system th
 
 ## Configuration
 
-- The environment variable file (`.env`) is a template; complete it (or remove any irrelevant fields) before running.
+- Copy `.env.template` to `.env`, then complete it (or remove any irrelevant fields) before running.
   - `PAPERLESS_CONSUME_DIR` and `PAPERLESS_EXPORT_DIR` are host directories, mounted as the consume and export directories.
   - Set `PAPERLESS_SECRET_KEY` to a long random value and `PAPERLESS_URL` to the URL you reach Paperless-ngx at.
   - See [Paperless-ngx's documentation](https://docs.paperless-ngx.com/configuration/) for more information on supported environment variables and expected values.

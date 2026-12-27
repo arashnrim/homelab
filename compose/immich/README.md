@@ -13,7 +13,7 @@ Immich is a self-hosted photo and video backup solution that provides an alterna
 
 ## Configuration
 
-- The environment variable file (`.env`) is a template; complete it (or remove any irrelevant fields) before running.
+- Copy `.env.template` to `.env`, then complete it (or remove any irrelevant fields) before running.
   - `UPLOAD_LOCATION` and `DB_DATA_LOCATION` are host directories for the library and the database.
   - `EXTERNAL_LIBRARY_LOCATION` is mounted at the same path inside the container. Add `:ro` to the mount to make it read-only, or remove the line if you don't use an external library.
   - See [Immich's documentation](https://immich.app/docs/install/environment-variables) for more information on supported environment variables and expected values.

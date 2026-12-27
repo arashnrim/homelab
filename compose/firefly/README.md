@@ -12,7 +12,7 @@ Firefly III is a self-hosted personal finance manager for tracking expenses, inc
 
 ## Configuration
 
-- The environment variable file (`.env`) is a template; fill in the required values before running. Don't run with the blank template credentials!
+- Copy `.env.template` to `.env`, then fill in the required values before running. Don't run with the blank template credentials!
   - Set a random `APP_KEY` of exactly 32 characters and a `STATIC_CRON_TOKEN` of exactly 32 characters.
   - Set `DB_PASSWORD` and `MYSQL_PASSWORD` to the same value.
   - Set `SITE_OWNER`, `APP_URL`, and `TZ` for the intended deployment.

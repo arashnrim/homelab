@@ -10,7 +10,7 @@ Meilisearch is a fast, open-source search engine with typo tolerance, faceting, 
 
 ## Configuration
 
-- The environment variable file (`.env`) is the committed template, with `MEILI_MASTER_KEY` left blank. Generate the key with `openssl rand -base64 32`.
+- Copy `.env.template` to `.env`, then set `MEILI_MASTER_KEY` before running. Generate the key with `openssl rand -base64 32`.
 - With `MEILI_ENV=production`, Meilisearch refuses to start without a master key.
 - `MEILI_NO_ANALYTICS=true` stops Meilisearch from sending usage telemetry.
 

@@ -10,7 +10,7 @@ Wakapi is a self-hosted WakaTime alternative that tracks your coding activity an
 
 ## Configuration
 
-- The environment variable file (`.env`) is a template; complete it (or remove any irrelevant fields) before running.
+- Copy `.env.template` to `.env`, then complete it (or remove any irrelevant fields) before running.
   - `WAKAPI_DB_NAME`, `WAKAPI_DB_USER`, and `WAKAPI_DB_PASSWORD` have to match the database and account created on the shared server. The host is set in `compose.yaml`.
   - Set `WAKAPI_PASSWORD_SALT` to a random value, and `WAKAPI_PUBLIC_URL` to the URL you reach Wakapi at.
   - `WAKAPI_ALLOW_SIGNUP` controls whether new users can register.
