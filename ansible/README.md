@@ -32,7 +32,7 @@ You are recommended to always dry-run first with `--check` to show each change a
 ```sh
 ansible-playbook site.yml --check              # what would change, everywhere
 ansible-playbook site.yml --check -l rpi       # one host
-ansible-playbook site.yml -t backup            # apply one role (tags: backup, ssh)
+ansible-playbook site.yml -t backup            # apply one role (tags: backup, orbstack, ssh)
 ```
 
 The backup role deploys `scripts/` straight from your working tree, so a real run refuses to start while any file it deploys has uncommitted changes. Commit first, or pass `-e backup_homelab_allow_dirty=true` for a one-off test. A `--check` run still goes ahead and warns, so you can see what the uncommitted edits would change.
@@ -41,10 +41,11 @@ A `--check` run that reports no changes means the hosts match the repo. Run one 
 
 ## Roles
 
-| Role             | Hosts | Does                                                                                                                                                                         |
-| :--------------- | :---- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `backup_homelab` | all   | Installs `scripts/*.sh` as `backup-homelab` / `restore-homelab`, writes the per-host config from `host_vars`, installs and enables the timer (Linux) or launchd agent (Mac). |
-| `ssh_hardening`  | linux | One sshd drop-in (no root login, no passwords, no X11), validated before reload, then checked with `sshd -T`. One host at a time.                                            |
+| Role                | Hosts | Does                                                                                                                                                                         |
+| :------------------ | :---- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `backup_homelab`    | all   | Installs `scripts/*.sh` as `backup-homelab` / `restore-homelab`, writes the per-host config from `host_vars`, installs and enables the timer (Linux) or launchd agent (Mac). |
+| `orbstack_watchdog` | macos | Installs `orbstack-watchdog` and its launchd agent, which starts OrbStack again when its engine stops.                                                                       |
+| `ssh_hardening`     | linux | One sshd drop-in (no root login, no passwords, no X11), validated before reload, then checked with `sshd -T`. One host at a time.                                            |
 
 Per-host settings are in `inventory/host_vars/`. The scripts and unit files are read straight from `scripts/`, so editing a script and re-running the playbook is how it reaches the hosts.
 

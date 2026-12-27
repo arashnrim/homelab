@@ -1,6 +1,6 @@
 # Scripts
 
-Backups for the Docker hosts in this home lab.
+Backups for the Docker hosts in this home lab, and a watchdog for OrbStack.
 
 | File                          | Purpose                                                                                                                                                                          |
 | :---------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -10,6 +10,7 @@ Backups for the Docker hosts in this home lab.
 | `systemd/`                    | Timer and service to run `backup-homelab` on a schedule (Linux).                                                                                                                 |
 | `launchd/`                    | The same for macOS.                                                                                                                                                              |
 | `paperless/`                  | `backup-paperless`: a Paperless-ngx document export, synced off the host with dated versions. Config example and launchd job alongside.                                          |
+| `orbstack-watchdog.sh`        | Starts OrbStack again when its engine stops, e.g. after a crash at login (macOS). See [OrbStack watchdog](#orbstack-watchdog).                                                   |
 
 ## How a backup works
 
@@ -132,3 +133,30 @@ hermes import hermes.zip   # overwrites the current Hermes data, after asking
 ```
 
 On a fresh Hermes install, the first import can end with "Import incomplete" because the Honcho plugin was only just restored. Run the same command again to finish it.
+
+## OrbStack watchdog
+
+OrbStack doesn't start its engine again after a crash, which takes every container on the Mac down. `orbstack-watchdog` checks once a minute, and starts the engine once two checks in a row find it stopped. After each start it waits 2, 4, 8, 16, then 30 minutes before the next one, and goes back to 2 once the engine has stayed up for that long.
+
+Install it with Ansible, from `ansible/`. Running it again also loads the launchd agent if it went missing.
+
+```sh
+ansible-playbook site.yml -t orbstack
+```
+
+> [!IMPORTANT]
+> It can't tell a crash from you quitting OrbStack, so pause it first when you want OrbStack to stay off.
+
+```sh
+touch ~/.config/orbstack-watchdog/paused     # pause
+rm ~/.config/orbstack-watchdog/paused        # resume
+tail ~/Library/Logs/orbstack-watchdog.log    # what it did
+```
+
+What it doesn't cover:
+
+- **The login screen.** It's a launchd agent, so it runs only while you're logged in, and so does OrbStack. After a restart that stops at the login screen, both wait for you.
+- **An engine that's running but stuck.** It only looks at whether the engine is running, not at whether Docker responds or the containers and their apps work. It never stops or restarts a running engine.
+- **Telling you.** It only writes to its log. Monitor the services themselves to hear about an outage.
+
+`tests/orbstack-watchdog.sh` tests it with a fake `orbctl` and clock, so it's safe to run while OrbStack is in use.
