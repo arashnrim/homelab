@@ -2,14 +2,16 @@ services:
   app:
     image: codeberg.org/readeck/readeck:0.23@sha256:1bc8b0ad2c43fff8bababce4b586e5eaa1a0ad835abdbfadeeaef3330956d90d
     container_name: readeck-app
-    depends_on:
-      db:
-        condition: service_healthy
-        restart: true
     ports:
       - 9011:8000
     env_file:
       - .env
+    environment:
+      # The shared server in compose/postgres-18. This wins over a value in `.env`.
+      READECK_DATABASE_SOURCE: "postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres-18:5432/${POSTGRES_DB}"
+    networks:
+      - default
+      - postgres-18
     volumes:
       - data:/readeck
     restart: always
@@ -19,21 +21,9 @@ services:
       timeout: 2s
       retries: 3
 
-  db:
-    image: postgres:17@sha256:00bac32e99d4924150fa2a55aa5ae7ef0cea493b04f9484af55219ca20152a57
-    container_name: readeck-db
-    env_file:
-      - .env
-    volumes:
-      - pg_data:/var/lib/postgresql/data
-    restart: unless-stopped
-    healthcheck:
-      test: ["CMD", "pg_isready", "-U", "readeck", "-d", "readeck"]
-      interval: 5s
-      timeout: 60s
-      retries: 5
-      start_period: 80s
+networks:
+  postgres-18:
+    external: true
 
 volumes:
   data:
-  pg_data:
