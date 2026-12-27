@@ -2,22 +2,22 @@ services:
   app:
     image: ghcr.io/etechonomy/joplin-server:3.8.1@sha256:634adb8c3d2695decb4f10bcc439e202543c8da12f1e1188caf8f8f55ab15fdd
     container_name: joplin-app
-    depends_on:
-      - db
     ports:
       - "22300:22300"
     restart: unless-stopped
     env_file:
       - .env
+    environment:
+      # The shared server in compose/postgres-18. These win over the values in `.env`.
+      POSTGRES_HOST: postgres-18
+      POSTGRES_USER: joplin
+      # Deletes old background task events every day. Joplin keeps them forever by default.
+      EVENTS_AUTO_DELETE_ENABLED: "true"
+      EVENTS_AUTO_DELETE_AFTER_DAYS: "7"
+    networks:
+      - default
+      - postgres-18
 
-  db:
-    image: postgres:16@sha256:8c56a5f8982cf54400049fdfa1887ac6c3894f9a3c2e1c96646a69a7b9751084
-    container_name: joplin-db
-    volumes:
-      - pg_data:/var/lib/postgresql/data
-    restart: unless-stopped
-    env_file:
-      - .env
-
-volumes:
-  pg_data:
+networks:
+  postgres-18:
+    external: true
