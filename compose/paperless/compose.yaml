@@ -6,23 +6,11 @@ services:
     volumes:
       - redis_data:/data
 
-  db:
-    image: docker.io/library/postgres:18@sha256:6ffe8a1f493d046f17c6ba72238347d9b9c63bf90d1dd385ecee394942eaf8bc
-    container_name: paperless-db
-    restart: unless-stopped
-    volumes:
-      - pg_data:/var/lib/postgresql
-    environment:
-      POSTGRES_DB: paperless
-      POSTGRES_USER: paperless
-      POSTGRES_PASSWORD: paperless
-
   app:
     image: ghcr.io/paperless-ngx/paperless-ngx:3.6.3@sha256:51992fd0d2b070a52c55b389025ee13d80991f05828f3c07b360e15d6a58b517
     container_name: paperless-app
     restart: unless-stopped
     depends_on:
-      - db
       - broker
     ports:
       - "9003:8000"
@@ -33,13 +21,19 @@ services:
       - ${PAPERLESS_CONSUME_DIR}:/usr/src/paperless/consume
     environment:
       PAPERLESS_REDIS: redis://broker:6379
-      PAPERLESS_DBHOST: db
+      PAPERLESS_DBHOST: postgres-18
       PAPERLESS_DBENGINE: postgresql
     env_file:
       - .env
+    networks:
+      - default
+      - postgres-18
+
+networks:
+  postgres-18:
+    external: true
 
 volumes:
   data:
   media:
-  pg_data:
   redis_data:
