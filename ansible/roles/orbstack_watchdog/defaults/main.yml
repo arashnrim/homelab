@@ -1,0 +1,2 @@
+# The logged-in user's desktop session, where launchd runs the agent.
+orbstack_watchdog_domain: "gui/{{ ansible_facts.user_uid }}"

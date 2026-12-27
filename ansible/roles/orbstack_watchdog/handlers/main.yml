@@ -1,6 +1,0 @@
-# launchd reads a plist only when it is loaded, so a changed plist needs bootout + bootstrap.
-- name: Reload orbstack-watchdog launchd agent
-  ansible.builtin.shell: |
-    launchctl bootout gui/$(id -u)/local.orbstack-watchdog 2>/dev/null || true
-    launchctl bootstrap gui/$(id -u) "$HOME/Library/LaunchAgents/local.orbstack-watchdog.plist"
-  changed_when: true

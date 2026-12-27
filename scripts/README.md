@@ -136,18 +136,27 @@ On a fresh Hermes install, the first import can end with "Import incomplete" bec
 
 ## OrbStack watchdog
 
-OrbStack doesn't start its engine again after a crash, which takes every container on the Mac down. `orbstack-watchdog` checks once a minute while you're logged in, and starts the engine once two checks in a row find it stopped. If that fails, it waits longer before each new try, up to 30 minutes. It doesn't act on an engine that's running but not responding.
+OrbStack doesn't start its engine again after a crash, which takes every container on the Mac down. `orbstack-watchdog` checks once a minute, and starts the engine once two checks in a row find it stopped. After each start it waits 2, 4, 8, 16, then 30 minutes before the next one, and goes back to 2 once the engine has stayed up for that long.
 
-Install it with Ansible, from `ansible/`:
+Install it with Ansible, from `ansible/`. Running it again also loads the launchd agent if it went missing.
 
 ```sh
 ansible-playbook site.yml -t orbstack
 ```
 
-It also starts OrbStack after you quit it yourself, so pause it first when you want OrbStack to stay off:
+> [!IMPORTANT]
+> It can't tell a crash from you quitting OrbStack, so pause it first when you want OrbStack to stay off.
 
 ```sh
 touch ~/.config/orbstack-watchdog/paused     # pause
 rm ~/.config/orbstack-watchdog/paused        # resume
 tail ~/Library/Logs/orbstack-watchdog.log    # what it did
 ```
+
+What it doesn't cover:
+
+- **The login screen.** It's a launchd agent, so it runs only while you're logged in, and so does OrbStack. After a restart that stops at the login screen, both wait for you.
+- **An engine that's running but stuck.** It only looks at whether the engine is running, not at whether Docker responds or the containers and their apps work. It never stops or restarts a running engine.
+- **Telling you.** It only writes to its log. Monitor the services themselves to hear about an outage.
+
+`tests/orbstack-watchdog.sh` tests it with a fake `orbctl` and clock, so it's safe to run while OrbStack is in use.
