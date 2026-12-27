@@ -23,3 +23,4 @@ Komodo Periphery is the agent that lets Komodo manage deployments, containers, a
 
 - Periphery can't deploy itself, so this stack is started by hand with `docker compose up -d` on each host. The `komodo.skip` label stops Komodo from touching its own agent.
 - The container requires access to the Docker socket and the host's `/proc` filesystem for Docker operations and host metrics. Treat the `.env` file, Docker socket access, and mounted configuration as sensitive.
+- On a Mac with OrbStack, remove the `/proc:/proc` line from that host's compose file. OrbStack 2.3.1 refuses to start containers with it ("cannot mount into /proc"). CPU and memory stats still work without it, but Periphery can only see the processes in its own container.
