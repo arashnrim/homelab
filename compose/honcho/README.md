@@ -14,7 +14,7 @@ Honcho is an open-source memory server for AI agents. This stack follows Honcho'
 
 ## Configuration
 
-- The environment variable file (`.env`) is a template. Set `POSTGRES_PASSWORD` and `LLM_OPENAI_API_KEY` before starting.
+- Copy `.env.template` to `.env`, then set `POSTGRES_PASSWORD` and `LLM_OPENAI_API_KEY` before starting.
   - Use a URL-safe database password (letters, digits, `-`, and `_`), because the same value is interpolated into the database connection URI.
 - Honcho uses an LLM provider for memory extraction, summaries, reasoning, and embeddings. The server and database are self-hosted, but model requests still go to the configured provider unless Honcho is configured to use a compatible local endpoint.
 - API authentication is off by default (`AUTH_USE_AUTH=false`).

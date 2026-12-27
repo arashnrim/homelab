@@ -11,7 +11,7 @@ Umami is a simple, fast, privacy-focused alternative to Google Analytics. It's a
 
 ## Configuration
 
-- The environment variable file (`.env`) is a template; complete it before running.
+- Copy `.env.template` to `.env`, then complete it before running.
   - `APP_SECRET` should be a random alphanumeric string. Umami uses it internally.
   - See [Umami's documentation](https://umami.is/docs/environment-variables) for more information on supported environment variables and expected values.
 - The database credentials are set inline in `compose.yaml`. Postgres isn't published outside the Compose network, so they never leave it.

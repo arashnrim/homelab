@@ -15,7 +15,7 @@ Karakeep (formerly Hoarder) is a self-hosted "bookmark everything" app. It saves
 
 ## Configuration
 
-- The environment variable file (`.env`) is a template; complete it (or remove any irrelevant fields) before running.
+- Copy `.env.template` to `.env`, then complete it (or remove any irrelevant fields) before running.
   - Set `NEXTAUTH_SECRET` and `MEILI_MASTER_KEY` to random values, and `NEXTAUTH_URL` to the URL you reach Karakeep at.
   - `OPENAI_API_KEY` is optional, for automatic tagging.
   - See [Karakeep's documentation](https://docs.karakeep.app/) for more information on supported environment variables and expected values.

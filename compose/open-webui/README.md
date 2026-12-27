@@ -10,7 +10,7 @@ Open WebUI is a self-hosted web interface for interacting with LLMs (large langu
 
 ## Configuration
 
-- The environment variable file (`.env`) should be configured; make sure to complete it before running.
+- Copy `.env.template` to `.env`, then complete it before running.
   - `OLLAMA_BASE_URL` should point to your Ollama instance (e.g., `http://ollama:11434` if running in the same network).
   - `OPENWEBUI_API_KEY` is used for API authentication; set a strong, secure value.
   - See [Open WebUI's documentation](https://docs.openwebui.com/) for more information on supported environment variables and expected values.

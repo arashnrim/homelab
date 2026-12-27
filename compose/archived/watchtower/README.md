@@ -13,7 +13,7 @@ Watchtower is a containerised solution for automating Docker image updates. It p
 
 ## Configuration
 
-- The environment variable file (`.env`) sets the time zone, whether old images are cleaned up (`WATCHTOWER_CLEANUP`), and debug logging.
+- Copy `.env.template` to `.env` before running. It sets the time zone, whether old images are cleaned up (`WATCHTOWER_CLEANUP`), and debug logging.
   - See [Watchtower's documentation](https://containrrr.dev/watchtower/) for more information on supported environment variables and configuration options.
 
 ## Data and backups

@@ -10,7 +10,7 @@ n8n is a fair-code workflow automation tool that allows you to connect different
 
 ## Configuration
 
-- The environment variable file (`.env`) is a template; complete it (or remove any irrelevant fields) before running.
+- Copy `.env.template` to `.env`, then complete it (or remove any irrelevant fields) before running.
   - `WEBHOOK_URL` should be the (sub)domain of the publicly accessible n8n instance, so webhook URLs shown in the editor are correct.
   - `GENERIC_TIMEZONE` and `TZ` set the time zone for scheduled workflows and the container respectively.
   - `NODES_EXCLUDE` lists nodes to disable.

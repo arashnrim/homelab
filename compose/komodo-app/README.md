@@ -12,7 +12,7 @@ Komodo is a self-hosted DevOps orchestration and server management platform. It 
 
 ## Configuration
 
-- The environment variable file (`.env`) is a template; fill in or clear any sensitive values before running.
+- Copy `.env.template` to `.env`, then fill in or clear any sensitive values before running.
   - See [Komodo's documentation](https://github.com/moghtech/komodo) for the full list of supported environment variables and configuration guidance.
 - Core connects to MongoDB with `KOMODO_DB_USERNAME` and `KOMODO_DB_PASSWORD`, which also create MongoDB's root user on first start.
 - `KOMODO_WEBHOOK_SECRET` is the secret GitHub signs its webhook with, so it has to match the webhook set up on the repo.

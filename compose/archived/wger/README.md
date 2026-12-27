@@ -18,7 +18,7 @@ wger is a self-hosted workout and exercise management platform. It provides tool
 
 ## Configuration
 
-- The environment variable file (`.env`) is a template; complete it (or remove any irrelevant fields) before running.
+- Copy `.env.template` to `.env`, then complete it (or remove any irrelevant fields) before running.
   - Set `SECRET_KEY` and `SIGNING_KEY` to random values, and `SITE_URL` to the URL you reach wger at.
   - See [wger's documentation](https://wger.readthedocs.io/) for more information on supported environment variables and expected values.
 - Nginx and Redis read their configs from `/etc/wger/nginx/nginx.conf` and `/etc/wger/redis/redis.conf` on the host.

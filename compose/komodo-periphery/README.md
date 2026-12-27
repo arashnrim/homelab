@@ -10,7 +10,7 @@ Komodo Periphery is the agent that lets Komodo manage deployments, containers, a
 
 ## Configuration
 
-- The environment variable file (`.env`) is required; complete it before running.
+- Copy `.env.template` to `.env`, then complete it before running.
   - `PERIPHERY_CORE_ADDRESS` is the address of Komodo Core, and `PERIPHERY_ONBOARDING_KEY` and `PERIPHERY_CORE_PUBLIC_KEYS` let Periphery and Core trust each other.
   - See [Komodo's Periphery documentation](https://github.com/moghtech/komodo/blob/main/scripts/readme.md) for configuration guidance.
 

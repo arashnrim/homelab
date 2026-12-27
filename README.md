@@ -27,7 +27,7 @@ The `compose` directory contains applications separated by directories, such tha
    cd compose/joplin-server # As an example — if you'd like to set up Joplin Server
    ```
 
-3. Review any guidance messages, usually the README file, for any additional notes. This may include tasks like setting up environment variables, so don't overlook this!
+3. Review any guidance messages, usually the README file, for any additional notes. If there's a `.env.template`, copy it to `.env` and fill it in.
 
 4. Use Docker Compose to start the app:
 
