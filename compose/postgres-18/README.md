@@ -52,5 +52,8 @@ One Postgres 18 server shared by the services on the same device, so there's a s
 
 - Deploy this stack before any service that uses it, since it creates the `postgres-18` network.
 - Restarting or upgrading this server interrupts every service that uses it.
+- The service isn't called `db`, so apps that join the shared network can't mix it up with a database in their own stack.
+- `shm_size` is raised because parallel queries need more than Docker's default of 64 MB, and `stop_grace_period` gives Postgres time to write everything to disk.
+- The health check connects over TCP, because the temporary server that runs during first-time setup only listens on a socket.
 - A new major version of Postgres can't read the old one's data, so never change this image to one. Add a stack for it instead, such as `compose/postgres-19/`, with the new number in the service, container, and network names. Both can run on the same device, so services can move over one at a time with a dump and restore.
 - `restore-homelab` recreates missing accounts with the rights they had in the snapshot. When moving a service here from its own Postgres container, create a limited account first, because its old one is usually a superuser.

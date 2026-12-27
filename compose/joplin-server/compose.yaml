@@ -8,10 +8,8 @@ services:
     env_file:
       - .env
     environment:
-      # The shared server in compose/postgres-18. These win over the values in `.env`.
       POSTGRES_HOST: postgres-18
       POSTGRES_USER: joplin
-      # Deletes old background task events every day. Joplin keeps them forever by default.
       EVENTS_AUTO_DELETE_ENABLED: "true"
       EVENTS_AUTO_DELETE_AFTER_DAYS: "7"
     networks:

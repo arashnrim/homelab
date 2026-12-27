@@ -7,7 +7,6 @@ services:
       - 9008:3000
     env_file: .env
     environment:
-      # The shared server in compose/postgres-18. This wins over a value in `.env`.
       WAKAPI_DB_HOST: postgres-18
     networks:
       - default

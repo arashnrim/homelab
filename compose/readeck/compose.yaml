@@ -7,7 +7,6 @@ services:
     env_file:
       - .env
     environment:
-      # The shared server in compose/postgres-18. This wins over a value in `.env`.
       READECK_DATABASE_SOURCE: "postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres-18:5432/${POSTGRES_DB}"
     networks:
       - default
