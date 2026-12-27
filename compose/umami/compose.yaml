@@ -5,12 +5,12 @@ services:
     ports:
       - "9005:3000"
     environment:
-      DATABASE_URL: postgresql://umami:umami@db:5432/umami
+      DATABASE_URL: "postgresql://umami:${POSTGRES_PASSWORD}@postgres-18:5432/umami"
     env_file:
       - .env
-    depends_on:
-      db:
-        condition: service_healthy
+    networks:
+      - default
+      - postgres-18
     init: true
     restart: always
     healthcheck:
@@ -19,21 +19,6 @@ services:
       timeout: 5s
       retries: 5
 
-  db:
-    image: postgres:15-alpine@sha256:9b8a3e9df409af98166c2faa940273f65a7a09fe4d5639c12027106aaaf3f8c1
-    container_name: umami-db
-    environment:
-      POSTGRES_DB: umami
-      POSTGRES_USER: umami
-      POSTGRES_PASSWORD: umami
-    volumes:
-      - pg_data:/var/lib/postgresql/data
-    restart: always
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
-      interval: 5s
-      timeout: 5s
-      retries: 5
-
-volumes:
-  pg_data:
+networks:
+  postgres-18:
+    external: true
