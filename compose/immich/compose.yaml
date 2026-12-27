@@ -9,6 +9,8 @@ services:
       - /etc/localtime:/etc/localtime:ro
     env_file:
       - .env
+    environment:
+      IMMICH_CONFIG_MACHINE_LEARNING_URLS: http://ml:3003
     ports:
       - "2283:2283"
     depends_on:

@@ -25,6 +25,6 @@ Immich is a self-hosted photo and video backup solution that provides an alterna
 
 ## Things to note
 
-- The `ml` service handles smart search and face recognition. Upstream's Compose file can enable hardware acceleration for transcoding and machine learning inference through `extends` sections (e.g., `nvenc`, `quicksync`, or `vaapi` for transcoding; `cuda`, `rocm`, or `openvino` for machine learning); those aren't included here.
+- The `ml` service handles smart search and face recognition. Immich looks for it at `immich-machine-learning` by default, so `IMMICH_CONFIG_MACHINE_LEARNING_URLS` in the Compose file points it at `ml` instead. Upstream's Compose file can enable hardware acceleration for transcoding and machine learning inference through `extends` sections (e.g., `nvenc`, `quicksync`, or `vaapi` for transcoding; `cuda`, `rocm`, or `openvino` for machine learning); those aren't included here.
 - The database uses Immich's own Postgres image with the vector extensions it needs, and Valkey stands in for Redis.
 - Faced a weird peculiarity where the Immich web app wouldn't start because it couldn't find the database — it tried connecting to something with the hostname `database`, but to no avail. As a fix, the hostname `immich-db` has been assigned to the database container manually, and this seems to work for now!
