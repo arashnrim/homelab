@@ -26,6 +26,14 @@
       "matchUpdateTypes": ["minor", "patch"]
     },
     {
+      "description": "Databases: a merge restarts them, so wait for a person. A separate group keeps other updates automerging",
+      "groupName": "database updates",
+      "groupSlug": "databases",
+      "matchPackageNames": ["/(^|/)(postgres|pgvector|mysql|mariadb|mongo)$/"],
+      "matchUpdateTypes": ["minor", "patch", "digest", "pinDigest"],
+      "automerge": false
+    },
+    {
       "description": "SearXNG tags are YYYY.M.D-<commit>; ignore the commit hash so it isn't treated as a compatibility suffix",
       "matchDatasources": ["docker"],
       "matchPackageNames": ["searxng/searxng"],
