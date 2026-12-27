@@ -4,8 +4,6 @@ services:
     container_name: honcho-app
     entrypoint: ["sh", "docker/entrypoint.sh"]
     depends_on:
-      database:
-        condition: service_healthy
       redis:
         condition: service_healthy
     ports:
@@ -25,11 +23,14 @@ services:
     volumes:
       - lancedb_data:/app/lancedb_data
     environment:
-      DB_CONNECTION_URI: "postgresql+psycopg://postgres:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}@database:5432/postgres"
+      DB_CONNECTION_URI: "postgresql+psycopg://honcho:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}@postgres-18:5432/honcho"
       CACHE_URL: redis://redis:6379/0?suppress=true
       CACHE_ENABLED: "true"
     env_file:
       - .env
+    networks:
+      - default
+      - postgres-18
     restart: unless-stopped
 
   deriver:
@@ -39,18 +40,19 @@ services:
     depends_on:
       api:
         condition: service_healthy
-      database:
-        condition: service_healthy
       redis:
         condition: service_healthy
     volumes:
       - lancedb_data:/app/lancedb_data
     environment:
-      DB_CONNECTION_URI: "postgresql+psycopg://postgres:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}@database:5432/postgres"
+      DB_CONNECTION_URI: "postgresql+psycopg://honcho:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}@postgres-18:5432/honcho"
       CACHE_URL: redis://redis:6379/0?suppress=true
       CACHE_ENABLED: "true"
     env_file:
       - .env
+    networks:
+      - default
+      - postgres-18
     restart: unless-stopped
 
   mcp:
@@ -92,25 +94,6 @@ services:
       start_period: 10s
     restart: unless-stopped
 
-  database:
-    image: docker.io/pgvector/pgvector:pg15@sha256:a5d6858530e7969de86f546e075b1abb7fb875d002a7b3053154576ab7811a1a
-    container_name: honcho-db
-    restart: unless-stopped
-    command: ["postgres", "-c", "max_connections=200"]
-    environment:
-      POSTGRES_DB: postgres
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}"
-      PGDATA: /var/lib/postgresql/data/pgdata
-    volumes:
-      - ./database/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
-      - pg_data:/var/lib/postgresql/data
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -d postgres"]
-      interval: 5s
-      timeout: 5s
-      retries: 5
-
   redis:
     image: docker.io/library/redis:8.12@sha256:1a83f8503a70bf0197c8a1dbf96a12ade5954714e9170955cc6e9159431b7a71
     container_name: honcho-redis
@@ -124,6 +107,9 @@ services:
       retries: 5
 
 volumes:
-  pg_data:
   redis_data:
   lancedb_data:
+
+networks:
+  postgres-18:
+    external: true
