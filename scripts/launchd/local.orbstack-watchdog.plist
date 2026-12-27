@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  launchd job for orbstack-watchdog on macOS: every minute while you are logged in.
+  Runs ~/.local/bin/orbstack-watchdog. Ansible installs it (see ansible/README.md).
+-->
+<plist version="1.0">
+    <dict>
+        <key>Label</key>
+        <string>local.orbstack-watchdog</string>
+        <key>ProgramArguments</key>
+        <array>
+            <string>/bin/sh</string>
+            <string>-c</string>
+            <string>exec "$HOME/.local/bin/orbstack-watchdog"</string>
+        </array>
+        <key>StartInterval</key>
+        <integer>60</integer>
+        <!-- If starting OrbStack launches its processes from here, leave them running when the script ends. -->
+        <key>AbandonProcessGroup</key>
+        <true/>
+        <key>StandardInPath</key>
+        <string>/dev/null</string>
+    </dict>
+</plist>

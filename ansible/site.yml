@@ -8,6 +8,12 @@
   roles:
     - backup_homelab
 
+- name: OrbStack watchdog
+  hosts: macos
+  tags: [orbstack]
+  roles:
+    - orbstack_watchdog
+
 - name: SSH hardening
   hosts: linux
   tags: [ssh]

@@ -1,0 +1,21 @@
+- name: Create ~/.local/bin and the LaunchAgents directory
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    mode: "u+rwx"  # never loosen an existing mode
+  loop:
+    - "{{ ansible_facts.user_dir }}/.local/bin"
+    - "{{ ansible_facts.user_dir }}/Library/LaunchAgents"
+
+- name: Install orbstack-watchdog from the repo
+  ansible.builtin.copy:
+    src: "{{ repo_root }}/scripts/orbstack-watchdog.sh"
+    dest: "{{ ansible_facts.user_dir }}/.local/bin/orbstack-watchdog"
+    mode: "0755"
+
+- name: Install the launchd agent from the repo
+  ansible.builtin.copy:
+    src: "{{ repo_root }}/scripts/launchd/local.orbstack-watchdog.plist"
+    dest: "{{ ansible_facts.user_dir }}/Library/LaunchAgents/local.orbstack-watchdog.plist"
+    mode: "0644"
+  notify: Reload orbstack-watchdog launchd agent
