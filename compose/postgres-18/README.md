@@ -1,12 +1,12 @@
-# Postgres
+# Postgres 18
 
-One Postgres server shared by the services on the same device, so there's a single version to upgrade, check, and back up. Each service gets its own database and its own limited account.
+One Postgres 18 server shared by the services on the same device, so there's a single version to upgrade, check, and back up. Each service gets its own database and its own limited account.
 
 ## Services
 
-| Service    | Image               | Port |
-| :--------- | :------------------ | :--- |
-| `postgres` | `pgvector/pgvector` | —    |
+| Service       | Image               | Port |
+| :------------ | :------------------ | :--- |
+| `postgres-18` | `pgvector/pgvector` | —    |
 
 ## Configuration
 
@@ -16,7 +16,7 @@ One Postgres server shared by the services on the same device, so there's a sing
 
 ### Adding a service
 
-1. Open a prompt with `docker exec -it postgres-db psql -U postgres`, then create the account and database, replacing `myapp`. `\password` asks for the password, which keeps it out of your shell history.
+1. Open a prompt with `docker exec -it postgres-18-db psql -U postgres`, then create the account and database, replacing `myapp`. `\password` asks for the password, which keeps it out of your shell history.
 
    ```sql
    CREATE ROLE myapp LOGIN;
@@ -34,14 +34,14 @@ One Postgres server shared by the services on the same device, so there's a sing
      app:
        networks:
          - default
-         - postgres
+         - postgres-18
 
    networks:
-     postgres:
+     postgres-18:
        external: true
    ```
 
-3. Point the service at host `postgres`, port 5432.
+3. Point the service at host `postgres-18`, port 5432.
 
 ## Data and backups
 
@@ -50,7 +50,7 @@ One Postgres server shared by the services on the same device, so there's a sing
 
 ## Things to note
 
-- Deploy this stack before any service that uses it, since it creates the `postgres` network.
+- Deploy this stack before any service that uses it, since it creates the `postgres-18` network.
 - Restarting or upgrading this server interrupts every service that uses it.
-- A new major version of Postgres can't read the old one's data. Dump and restore instead of only changing the image.
+- A new major version of Postgres can't read the old one's data, so never change this image to one. Add a stack for it instead, such as `compose/postgres-19/`, with the new number in the service, container, and network names. Both can run on the same device, so services can move over one at a time with a dump and restore.
 - `restore-homelab` recreates missing accounts with the rights they had in the snapshot. When moving a service here from its own Postgres container, create a limited account first, because its old one is usually a superuser.
