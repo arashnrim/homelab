@@ -7,6 +7,7 @@ Backups for the Docker hosts in this home lab, and a watchdog for OrbStack.
 | `backup-homelab.sh`           | Backs up one host: consistent database dumps, every other volume and bind mount, and chosen extra directories. Copies the snapshot to an rclone destination and prunes old ones. |
 | `restore-homelab.sh`          | Lists, verifies, and restores items from those snapshots: databases, volumes, directories, or a whole host.                                                                      |
 | `homelab-backup.conf.example` | Example per-host config for `backup-homelab`.                                                                                                                                    |
+| `backup-sync.sh`              | Mirrors one large directory off the host, keeping replaced files. See [Large directories](#large-directories).                                                                   |
 | `systemd/`                    | Timer and service to run `backup-homelab` on a schedule (Linux).                                                                                                                 |
 | `launchd/`                    | The same for macOS.                                                                                                                                                              |
 | `paperless/`                  | `backup-paperless`: a Paperless-ngx document export, synced off the host with dated versions. Config example and launchd job alongside.                                          |
@@ -31,6 +32,21 @@ Backups for the Docker hosts in this home lab, and a watchdog for OrbStack.
 | `--config FILE`  | Reads `FILE` instead of the default config.                  |
 
 It exits with `0` when everything succeeded, `1` when some items failed (see `manifest.tsv`), and `2` when it couldn't run at all. Run `backup-homelab --help` and `restore-homelab --help` for all options.
+
+## When everything runs
+
+| When                                 | Job                                                                    |
+| :----------------------------------- | :--------------------------------------------------------------------- |
+| Tuesday and Saturday, 22:30          | Snapshots of every host, and the [Paperless export](#paperless-export) |
+| When the Immich host's snapshot ends | The Immich library ([`backup-sync`](#large-directories))               |
+| Wednesday and Sunday, 00:00          | The file share ([`backup-sync`](#large-directories))                   |
+
+The order matters in two places:
+
+- **The share comes last**, because the Paperless export lands on it.
+- **The photos come after the database dump**, so a restore never lists a photo that isn't in the backup. If the snapshot fails, the photos are still copied.
+
+The Paperless export can run alongside its host's snapshot. Both only read Paperless's data, and the export directory is excluded from the snapshot.
 
 ## Install on a host
 
@@ -102,9 +118,25 @@ cp paperless/backup-paperless.conf.example ~/.config/backup-paperless/config   #
 backup-paperless --dry-run
 ```
 
-For the stack in [`compose/paperless`](../compose/paperless/README.md), `CONTAINER` is `paperless-app`. Schedule it with `paperless/local.backup-paperless.plist` on macOS (installed like the one above; it runs every Tuesday and Saturday at 23:55), or with a systemd timer on Linux.
+For the stack in [`compose/paperless`](../compose/paperless/README.md), `CONTAINER` is `paperless-app`. Schedule it with `paperless/local.backup-paperless.plist` on macOS (installed like the one above; it runs every Tuesday and Saturday at 22:30), or with a systemd timer on Linux.
 
-Ansible doesn't manage `backup-paperless`, so reinstall it by hand whenever the script changes.
+Ansible doesn't manage `backup-paperless`, so reinstall it by hand whenever the script or the launchd job changes.
+
+It can alert you like `backup-homelab` does: give it [a heartbeat monitor](#get-alerted-when-a-backup-fails) of its own, and save the ping URL in `~/.config/backup-paperless/heartbeat-url`.
+
+## Large directories
+
+A photo library or a file share is too big to go into every snapshot, so `backup-sync` mirrors it instead. Each directory is a job. It syncs to `<destination>/Latest`, and moves anything a run replaces or deletes to `<destination>/<YYYY-MM-DD>`. Nothing prunes those dated directories.
+
+[Ansible](../ansible/README.md) sets the jobs up from `backup_sync_jobs` in a host's `host_vars`. A job either has its own `schedule`, or sets `after_snapshot` to run when that host's `backup-homelab` ends.
+
+```sh
+backup-sync --dry-run <job>                        # what would change
+sudo systemctl start backup-sync@<job>.service     # run it now
+journalctl -u backup-sync@<job>                    # its log
+```
+
+A job refuses to run when its directory is missing or empty, so a missing mount can't empty the mirror. For alerts, give each job [a heartbeat monitor](#get-alerted-when-a-backup-fails) of its own, and save the ping URL in `~/.config/backup-sync/<job>/heartbeat-url`.
 
 ## Restore
 

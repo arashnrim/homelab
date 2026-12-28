@@ -1,0 +1,15 @@
+# {{ ansible_managed }}
+# Runs one backup-sync job, named after the "@". Logs: journalctl -u backup-sync@<job>
+
+[Unit]
+Description=Mirror a directory off the host (backup-sync, %i)
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User={{ ansible_facts.user_id }}
+ExecStart={{ ansible_facts.user_dir }}/.local/bin/backup-sync %i
+SyslogIdentifier=backup-sync
+Nice=10
+IOSchedulingClass=idle

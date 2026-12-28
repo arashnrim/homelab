@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <!--
-  launchd job for backup-paperless on macOS: Tuesdays and Saturdays at 23:55, in the Mac's
+  launchd job for backup-paperless on macOS: Tuesdays and Saturdays at 22:30, in the Mac's
   local time zone. Runs ~/.local/bin/backup-paperless.
 
   launchd cannot expand $HOME in log paths, so set LOG_FILE in the config to keep a log.
@@ -28,17 +28,17 @@
                 <key>Weekday</key>
                 <integer>2</integer>
                 <key>Hour</key>
-                <integer>23</integer>
+                <integer>22</integer>
                 <key>Minute</key>
-                <integer>55</integer>
+                <integer>30</integer>
             </dict>
             <dict>
                 <key>Weekday</key>
                 <integer>6</integer>
                 <key>Hour</key>
-                <integer>23</integer>
+                <integer>22</integer>
                 <key>Minute</key>
-                <integer>55</integer>
+                <integer>30</integer>
             </dict>
         </array>
         <key>StandardInPath</key>

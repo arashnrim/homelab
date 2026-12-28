@@ -1,0 +1,101 @@
+- name: Install backup-sync from the repo
+  ansible.builtin.copy:
+    src: "{{ repo_root }}/scripts/backup-sync.sh"
+    dest: "{{ ansible_facts.user_dir }}/.local/bin/backup-sync"
+    mode: "0755"
+
+- name: Create each job's config directory
+  ansible.builtin.file:
+    path: "{{ ansible_facts.user_dir }}/.config/backup-sync/{{ item.name }}"
+    state: directory
+    mode: "0700"
+  loop: "{{ backup_sync_jobs }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: Write each job's config
+  ansible.builtin.template:
+    src: config.j2
+    dest: "{{ ansible_facts.user_dir }}/.config/backup-sync/{{ item.name }}/config"
+    mode: "0600"
+    validate: /bin/bash -n %s
+  loop: "{{ backup_sync_jobs }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: Install the service
+  become: true
+  ansible.builtin.template:
+    src: backup-sync@.service.j2
+    dest: /etc/systemd/system/backup-sync@.service
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Reload systemd for backup-sync
+
+- name: Install the timers
+  become: true
+  ansible.builtin.template:
+    src: timer.j2
+    dest: "/etc/systemd/system/backup-sync@{{ item.name }}.timer"
+    owner: root
+    group: root
+    mode: "0644"
+  loop: "{{ backup_sync_jobs | selectattr('schedule', 'defined') }}"
+  loop_control:
+    label: "{{ item.name }}"
+  register: backup_sync_timers
+  notify: Reload systemd for backup-sync
+
+- name: Create the drop-in directory for the snapshot service
+  become: true
+  ansible.builtin.file:
+    path: "/etc/systemd/system/backup-homelab@{{ ansible_facts.user_id }}.service.d"
+    state: directory
+    mode: "0755"
+
+- name: Start the after_snapshot jobs when the snapshot ends
+  become: true
+  ansible.builtin.template:
+    src: then-sync.conf.j2
+    dest: "/etc/systemd/system/backup-homelab@{{ ansible_facts.user_id }}.service.d/then-sync.conf"
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Reload systemd for backup-sync
+
+- name: Reload systemd now if units changed
+  ansible.builtin.meta: flush_handlers
+
+# The jobs used to be crontab entries. Take those out before the timers start, or both would
+# sync to the same place.
+- name: Read the crontab
+  ansible.builtin.command: crontab -l
+  register: backup_sync_crontab
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Remove the crontab entries that the jobs replace
+  vars:
+    backup_sync_old: "^[^#]*rclone sync .* ({{ backup_sync_jobs | map(attribute='dest') | map('regex_escape') | join('|') }})/Latest"
+    backup_sync_kept: "{{ backup_sync_crontab.stdout_lines | reject('search', backup_sync_old) | list }}"
+  ansible.builtin.command:
+    cmd: crontab -
+    stdin: "{{ backup_sync_kept | join('\n') }}"
+  when:
+    - backup_sync_crontab.rc == 0
+    - backup_sync_kept | length < backup_sync_crontab.stdout_lines | length
+  changed_when: true
+
+- name: Enable the timers
+  become: true
+  ansible.builtin.systemd_service:
+    name: "backup-sync@{{ item.name }}.timer"
+    enabled: true
+    state: started
+  loop: "{{ backup_sync_jobs | selectattr('schedule', 'defined') }}"
+  loop_control:
+    label: "{{ item.name }}"
+  # A dry run has not installed a new timer, so there is nothing to enable yet.
+  when: not (ansible_check_mode and backup_sync_timers is changed)

@@ -27,6 +27,9 @@
 #   ~/.config/backup-paperless/config, /etc/backup-paperless.conf
 #
 # Exit codes: 0 = all good, 1 = export or sync failed, 2 = could not run.
+#
+# Alerts: a run ends by sending its exit code to the heartbeat monitor whose ping URL is
+# in HEARTBEAT_FILE. The monitor alerts on a failure, and when no ping arrives in time.
 
 set -uo pipefail
 umask 077
@@ -43,6 +46,8 @@ EXPORTER_ARGS=()     # extra document_exporter flags, e.g. (--delete) to drop fi
 DEST=""              # rclone destination, e.g. "backup-server:/srv/paperless"; required
 DATED_VERSIONS=1     # 1 = keep changed/deleted files in $DEST/<YYYY-MM-DD>
 RCLONE_FLAGS=()      # extra flags for rclone, e.g. (--bwlimit 20M)
+HEARTBEAT_FILE="$HOME/.config/backup-paperless/heartbeat-url" # file holding a ping URL; the exit code is
+                     # added as "/0", "/1" or "/2". The URL is a secret. No file = no alerts.
 LOG_FILE=""          # append all output to this file (needed under launchd, which keeps none)
 DOCKER=""            # docker command; default: "docker" as root/macOS, "sudo docker" otherwise
 LOCK_DIR="$HOME/.local/state/backup-paperless/lock"
@@ -89,6 +94,29 @@ log() { printf '%s [%s] %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$1" "$2"; }
 die() { log '✗' "$1"; exit 2; }
 d() { $DOCKER "$@"; }
 
+HEARTBEAT=0
+[ "$DRY_RUN" -eq 1 ] || HEARTBEAT=1
+FINISHED=0 # 1 once the run got to its end, so that being killed never counts as a success
+LOCKED=0
+
+heartbeat() { # exit code
+    local code="$1" url
+    [ "$HEARTBEAT" -eq 1 ] || return 0
+    if [ ! -s "$HEARTBEAT_FILE" ]; then log '!' "No heartbeat URL in $HEARTBEAT_FILE, so nobody is alerted if this fails"; return 0; fi
+    if [ "$code" -eq 0 ] && [ "$FINISHED" -eq 0 ]; then code=1; fi
+    url=$(head -n 1 "$HEARTBEAT_FILE" | tr -d '[:space:]')
+    # The URL goes in over stdin, so it shows up in neither the process list nor the log.
+    printf 'url = "%s/%s"\n' "${url%/}" "$code" | curl -fsS -m 10 --retry 3 -o /dev/null -K - 2>/dev/null ||
+        log '!' "Could not reach the heartbeat monitor (curl exited $?)"
+}
+
+cleanup() {
+    local rc=$?
+    [ "$LOCKED" -eq 0 ] || rm -rf "$LOCK_DIR"
+    heartbeat "$rc"
+}
+trap cleanup EXIT
+
 ###
 # Checks
 ###
@@ -124,12 +152,15 @@ fi
 mkdir -p "$(dirname "$LOCK_DIR")"
 if ! mkdir "$LOCK_DIR" 2>/dev/null; then
     pid=$(cat "$LOCK_DIR/pid" 2>/dev/null || true)
-    if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then die "another run is in progress (pid $pid)"; fi
+    if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then
+        HEARTBEAT=0 # the run in progress reports for itself
+        die "another run is in progress (pid $pid)"
+    fi
     log '!' "Removing stale lock from pid ${pid:-unknown}"
     rm -rf "$LOCK_DIR" && mkdir "$LOCK_DIR" || die "could not take lock $LOCK_DIR"
 fi
+LOCKED=1
 echo $$ > "$LOCK_DIR/pid"
-trap 'rm -rf "$LOCK_DIR"' EXIT
 
 ###
 # Run
@@ -149,6 +180,7 @@ fi
 log i "Syncing $EXPORT_DIR to $LATEST"
 if rclone "${SYNC_ARGS[@]}"; then
     log '✓' "Backup finished"
+    FINISHED=1
 else
     log '✗' "Sync failed"
     exit 1

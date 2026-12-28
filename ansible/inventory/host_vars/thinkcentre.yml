@@ -3,6 +3,18 @@ backup_homelab_config:
   extra_paths: [/var/spool/cron/crontabs, /etc/samba]
   exclude_paths: [/srv/immich/library, /mnt/hdd-one, "/mnt/hdd-one/*"]
   exclude_volumes: ["*model-cache*", searxng_data, immich_cache]
+# The share is copied an hour and a half after the snapshots, so the Paperless export that
+# lands on it is complete. The photos follow the snapshot, so that every photo the Immich
+# database dump lists is in the copy.
+backup_sync_jobs:
+  - name: share
+    source: /mnt/hdd-one
+    dest: backup:Storage
+    schedule: "Wed,Sun *-*-* 00:00:00"
+  - name: immich
+    source: /srv/immich/library
+    dest: backup:Immich
+    after_snapshot: true
 backup_homelab_notes:
   extra_paths: "Not Docker mounts, but worth having: the crontab and the file-share config."
   exclude_paths: |-
