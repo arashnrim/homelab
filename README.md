@@ -2,6 +2,18 @@
 
 Welcome to the repository for my home lab! This repo houses the setup and configuration files for the services running in my home lab. For more details about my current home lab and the devices that are part of it, check out [the home lab page in my digital garden](https://garden.arash.codes/projects/homelabbing).
 
+<details>
+
+<summary>AI-assisted development disclaimer</summary>
+
+This repo contains contributions from agentic AI systems, primarily in large-scale migrations and experimental sessions exploring added functionality for the home lab as a whole. Because the tasks assigned to them may be risky, they were executed with strict supervision. These systems' contributions to this repo include:
+
+- Identifying services with databases that can be joined together, with an initial rollout of Postgres 18 services;
+- Writing a watchdog that restarts OrbStack on the Mac mini during any abnormal scenarios; and
+- Rewriting and extensively testing the backup and restore scripts and flow.
+
+</details>
+
 ## Getting started
 
 This repo contains the following directories at the base for different reasons:
