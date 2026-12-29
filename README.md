@@ -9,7 +9,7 @@ This repo contains the following directories at the base for different reasons:
 | Directory | Purpose                                                                                                  |
 | :-------: | :------------------------------------------------------------------------------------------------------- |
 | `compose` | Docker Compose files for the services I'm currently self-hosting, one directory per service              |
-| `scripts` | Scripts I run on my devices, mostly backups: `backup-homelab`, `backup-sync`, and `backup-paperless`     |
+| `scripts` | Scripts I run on my devices, mostly backups: `backup-homelab`, `restore-homelab`, `backup-sync`, and `backup-paperless` |
 | `ansible` | Host-level configuration for the devices themselves (the scripts, their schedules, and SSH hardening)    |
 
 The `compose` directory contains applications separated by directories, such that the files needed to set them up and configure them are located in their own respective directories. Each one has a README covering its services, configuration, data and backups, and anything worth knowing. Services I no longer run are kept in `compose/archived` for reference.
