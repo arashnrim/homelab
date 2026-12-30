@@ -22,6 +22,7 @@ Immich is a self-hosted photo and video backup solution that provides an alterna
 
 - The library lives in `UPLOAD_LOCATION` and the database in `DB_DATA_LOCATION`, both bind mounts. Machine learning models are cached in the `model-cache` Docker volume, and the server's own cache (mostly reverse-geocoding data, from v4 on) in the `cache` volume.
 - `backup-homelab` dumps the Postgres database while it runs and skips the Valkey cache. A large photo library is better excluded in the host's backup config and synced on its own after the snapshot, with [`backup-sync`](../../scripts/README.md#large-directories). The model cache and `cache` volume can be excluded since they're rebuilt on demand. See [`scripts/`](../../scripts/README.md).
+- To restore, bring back both the photos and the database, in the order described in [Restore: Immich](../../scripts/README.md#immich).
 
 ## Things to note
 
