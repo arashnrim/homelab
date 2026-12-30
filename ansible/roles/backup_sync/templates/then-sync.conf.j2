@@ -1,0 +1,10 @@
+# {{ ansible_managed }}
+# Start these jobs when the snapshot ends. They run after a failed one too, so a problem with
+# one container cannot hold them up; the snapshot's own monitor reports the failure.
+{% set units = [] %}
+{% for job in backup_sync_jobs if job.after_snapshot | default(false) %}
+{% set _ = units.append('backup-sync@' ~ job.name ~ '.service') %}
+{% endfor %}
+[Unit]
+OnSuccess={{ units | join(' ') }}
+OnFailure={{ units | join(' ') }}

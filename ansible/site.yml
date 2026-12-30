@@ -7,6 +7,8 @@
   tags: [backup]
   roles:
     - backup_homelab
+    - role: backup_sync
+      when: backup_sync_jobs is defined
 
 - name: OrbStack watchdog
   hosts: macos

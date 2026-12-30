@@ -43,6 +43,7 @@ backup_homelab_notes: {}
 backup_homelab_deployed_paths:
   - scripts/backup-homelab.sh
   - scripts/restore-homelab.sh
+  - scripts/backup-sync.sh
   - scripts/systemd
   - scripts/launchd/local.backup-homelab.plist
 backup_homelab_allow_dirty: false

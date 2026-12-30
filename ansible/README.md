@@ -50,6 +50,7 @@ An interrupted SSH deployment leaves `/etc/ssh/.homelab-reload-pending` so the n
 | Role                | Hosts | Does                                                                                                                                                                         |
 | :------------------ | :---- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `backup_homelab`    | all   | Installs `scripts/*.sh` as `backup-homelab` / `restore-homelab`, writes the per-host config from `host_vars`, installs and enables the timer (Linux) or launchd agent (Mac). |
+| `backup_sync`       | linux | Installs `backup-sync` and its jobs on hosts that set `backup_sync_jobs`: a config and a timer each, or a start after the snapshot. Removes the crontab entries they replace. |
 | `orbstack_watchdog` | macos | Installs `orbstack-watchdog` and its launchd agent, which starts OrbStack again when its engine stops.                                                                       |
 | `launchd_agent`     | macos | Shared by `backup_homelab` and `orbstack_watchdog` to install, load and recover user LaunchAgents.                                                                           |
 | `ssh_hardening`     | linux | One sshd drop-in (no root login, no passwords, no X11), checked with `sshd -T` before reload. One host at a time.                                                            |
