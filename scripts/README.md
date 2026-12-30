@@ -155,6 +155,37 @@ Restoring one Postgres database adds the accounts the server lacks and leaves ex
 
 `restore-homelab --help` describes rebuilding a whole host.
 
+### Immich
+
+Immich comes back in two parts: its database from a snapshot, and its photos from the `backup-sync` mirror. `restore-homelab` only handles the first. Both need rclone set up with the same remote, including its encryption password, so keep that somewhere outside the home lab.
+
+These steps rebuild Immich on an empty host, from its Compose directory with `.env` filled in. Don't start the whole stack yet: the database has to be restored before the app first runs.
+
+1. Copy the photos into `UPLOAD_LOCATION`. `<mirror>` is the job's `dest`.
+
+   ```sh
+   rclone copy <mirror>/Latest <UPLOAD_LOCATION> --progress
+   ```
+
+2. Start only the database, and load the dump once the container is healthy. Use the newest snapshot, which `Latest` was copied right after. `immich` is the default `DB_DATABASE_NAME`.
+
+   ```sh
+   docker compose up -d db
+   restore-homelab db <snapshot> immich-db/immich --force
+   ```
+
+3. Start the rest, then check that a few recent photos open at full size.
+
+   ```sh
+   docker compose up -d
+   ```
+
+Use the Immich and database image versions the snapshot was taken with, and upgrade afterwards. They're listed in the snapshot's `meta/containers.tsv`.
+
+If Immich already runs on the host, run `docker compose stop` first. Step 2 then replaces its current database.
+
+Photos that were deleted or replaced before the last sync are in the mirror's dated directories, not in `Latest`. An external library isn't part of the mirror, so restore it from wherever it's backed up.
+
 ### Hermes
 
 On the Mac, each snapshot includes `commands/hermes.zip`, written by `hermes backup`. It holds Hermes's config, sessions, skills, memories and scheduled jobs, **along with its API keys and sign-in tokens in plain text**, so keep any copy you take out of a snapshot private and delete it afterwards. Hermes's Honcho memory is in the `honcho-db` dump instead.
