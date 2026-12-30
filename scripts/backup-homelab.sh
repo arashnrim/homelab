@@ -55,7 +55,7 @@ COMMANDS=()        # app backup commands, as "name|file|command"; {} in the comm
                    # e.g. ("myapp|myapp.zip|/path/to/myapp backup --output {}")
 COMMAND_TIMEOUT=900 # seconds before a command is stopped, so a stuck one cannot block every later backup
 RCLONE_FLAGS=()    # extra flags for rclone
-HEARTBEAT_FILE="$HOME/.config/homelab-backup/heartbeat-url" # file holding a ping URL; the exit code is added as
+HEARTBEAT_FILE="$HOME/.config/backup-homelab/heartbeat-url" # file holding a ping URL; the exit code is added as
                    # "/0", "/1" or "/2". The URL is a secret, so it has a file of its own. No file = no alerts.
 LOG_FILE=""        # append all output to this file (for schedulers that do not capture it, e.g. launchd)
 DOCKER=""        # docker command; default: "docker" as root/macOS, "sudo docker" otherwise
@@ -73,7 +73,7 @@ BUILTIN_EXCLUDE_PATHS=(/proc /proc/* /sys /sys/* /dev /dev/* /run /run/* /var/ru
 DRY_RUN=0
 UPLOAD=1
 ONLY=""
-CONFIG="${HOMELAB_BACKUP_CONFIG:-}"
+CONFIG="${BACKUP_HOMELAB_CONFIG:-}"
 
 usage() { sed -n '2,/^$/s/^# \{0,1\}//p' "$0"; }
 
@@ -90,7 +90,7 @@ while [ $# -gt 0 ]; do
 done
 
 if [ -z "$CONFIG" ]; then
-    for f in "$HOME/.config/homelab-backup/config" /etc/homelab-backup.conf; do
+    for f in "$HOME/.config/backup-homelab/config" /etc/backup-homelab.conf; do
         if [ -f "$f" ]; then CONFIG="$f"; break; fi
     done
 fi

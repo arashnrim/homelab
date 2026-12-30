@@ -1,7 +1,7 @@
 # {{ ansible_managed }}
 # backup-homelab config: {{ inventory_hostname }}. Edit ansible/inventory/host_vars/{{ inventory_hostname }}.yml
 # in the homelab repo, not this file. See `backup-homelab --help` and
-# scripts/homelab-backup.conf.example.
+# scripts/backup-homelab.conf.example.
 {% set c = backup_homelab_defaults | combine(backup_homelab_config) %}
 {% set n = backup_homelab_default_notes | combine(backup_homelab_notes) %}
 {% macro note(key) %}{% if n[key] is defined %}{% for line in n[key].splitlines() %}

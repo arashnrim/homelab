@@ -6,7 +6,7 @@ Backups for the Docker hosts in this home lab, and a watchdog for OrbStack.
 | :---------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `backup-homelab.sh`           | Backs up one host: consistent database dumps, every other volume and bind mount, and chosen extra directories. Copies the snapshot to an rclone destination and prunes old ones. |
 | `restore-homelab.sh`          | Lists, verifies, and restores items from those snapshots: databases, volumes, directories, or a whole host.                                                                      |
-| `homelab-backup.conf.example` | Example per-host config for `backup-homelab`.                                                                                                                                    |
+| `backup-homelab.conf.example` | Example per-host config for `backup-homelab`.                                                                                                                                    |
 | `backup-sync.sh`              | Mirrors one large directory off the host, keeping replaced files. See [Large directories](#large-directories).                                                                   |
 | `systemd/`                    | Timer and service to run `backup-homelab` on a schedule (Linux).                                                                                                                 |
 | `launchd/`                    | The same for macOS.                                                                                                                                                              |
@@ -59,8 +59,8 @@ Needs bash, Docker, and rclone if snapshots go anywhere off the host.
 ```sh
 install -m 755 backup-homelab.sh ~/.local/bin/backup-homelab
 install -m 755 restore-homelab.sh ~/.local/bin/restore-homelab
-mkdir -p ~/.config/homelab-backup
-cp homelab-backup.conf.example ~/.config/homelab-backup/config   # then edit it
+mkdir -p ~/.config/backup-homelab
+cp backup-homelab.conf.example ~/.config/backup-homelab/config   # then edit it
 backup-homelab --dry-run                                         # lists every item with its size
 ```
 
@@ -101,7 +101,7 @@ After every full run, `backup-homelab` can ping a heartbeat monitor with its exi
 3. On each host, save that monitor's ping URL. It holds the ping key, so it stays out of this repo and Ansible doesn't manage it:
 
    ```sh
-   (umask 077; cat > ~/.config/homelab-backup/heartbeat-url)   # paste the URL, then press Enter and Ctrl-D
+   (umask 077; cat > ~/.config/backup-homelab/heartbeat-url)   # paste the URL, then press Enter and Ctrl-D
    # https://<checkmate-host>/api/v1/heartbeat/<pingKey>/backup-thinkcentre
    ```
 

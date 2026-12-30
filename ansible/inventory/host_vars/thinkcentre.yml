@@ -1,4 +1,4 @@
-# Captured as-is from ~/.config/homelab-backup/config (18 Dec 2026).
+# Captured as-is from the host's backup config (18 Dec 2026).
 backup_homelab_config:
   extra_paths: [/var/spool/cron/crontabs, /etc/samba]
   exclude_paths: [/srv/immich/library, /mnt/hdd-one, "/mnt/hdd-one/*"]

@@ -1,7 +1,7 @@
 # Where the scripts come from: the repo's scripts/ directory, never a copy in this role.
 backup_homelab_scripts_src: "{{ repo_root }}/scripts"
 
-# Manage ~/.config/homelab-backup/config from inventory. Set false on a host to leave a
+# Manage ~/.config/backup-homelab/config from inventory. Set false on a host to leave a
 # hand-edited config alone.
 backup_homelab_manage_config: true
 # Install and enable the systemd timer (Linux) or launchd agent (macOS).

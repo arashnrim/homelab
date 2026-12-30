@@ -1,5 +1,5 @@
-# Config for backup-homelab.sh. Copy it to ~/.config/homelab-backup/config (or
-# /etc/homelab-backup.conf) on each host and adjust. It is sourced as bash, so it can
+# Config for backup-homelab.sh. Copy it to ~/.config/backup-homelab/config (or
+# /etc/backup-homelab.conf) on each host and adjust. It is sourced as bash, so it can
 # set any variable listed under "Defaults" at the top of the script.
 
 # Where snapshots go: any rclone destination, or a plain local path. Each host writes to
@@ -42,7 +42,7 @@ RCLONE_FLAGS=()
 
 # File holding the ping URL of a heartbeat monitor, which alerts you when a backup fails or does
 # not run. See "Get alerted when a backup fails" in the README. This is the default:
-# HEARTBEAT_FILE="$HOME/.config/homelab-backup/heartbeat-url"
+# HEARTBEAT_FILE="$HOME/.config/backup-homelab/heartbeat-url"
 
 # Append all output to a file. Not needed under systemd (the journal keeps it), but needed
 # under launchd on macOS, which discards it. Dry runs always print to the terminal.
