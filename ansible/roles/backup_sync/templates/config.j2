@@ -3,3 +3,9 @@
 # in the homelab repo, not this file. See `backup-sync --help`.
 SOURCE="{{ item.source }}"
 DEST="{{ item.dest }}"
+{% if item.before is defined %}
+BEFORE="{{ item.before }}"
+{% endif %}
+{% if item.log_file is defined %}
+LOG_FILE="{{ item.log_file }}"
+{% endif %}

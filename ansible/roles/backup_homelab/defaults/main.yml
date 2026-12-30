@@ -46,4 +46,5 @@ backup_homelab_deployed_paths:
   - scripts/backup-sync.sh
   - scripts/systemd
   - scripts/launchd/local.backup-homelab.plist
+  - scripts/launchd/local.backup-sync.paperless.plist
 backup_homelab_allow_dirty: false

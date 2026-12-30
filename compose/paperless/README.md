@@ -21,7 +21,7 @@ Paperless-ngx is a community-supported open-source document management system th
 
 - Documents and thumbnails are kept in the `media` volume, and the search index and other app data in `data`. The database is on the shared [Postgres 18](../postgres-18/README.md) server.
 - `backup-homelab` dumps the database while the server runs, archives `data` and `media`, and skips the Valkey broker. The export directory can be excluded there, since it duplicates the media volume.
-- On top of that, [`backup-paperless`](../../scripts/README.md#paperless-export) runs Paperless-ngx's own `document_exporter` into the export directory and syncs it off the host with dated versions. That export can be read without Paperless-ngx and imported into any later version.
+- On top of that, a [`backup-sync`](../../scripts/README.md#paperless-export) job runs Paperless-ngx's own `document_exporter` into the export directory and syncs it off the host with dated versions. That export can be read without Paperless-ngx, or imported into the same version that made it.
 
 ## Things to note
 

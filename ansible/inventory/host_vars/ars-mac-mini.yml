@@ -5,9 +5,16 @@ backup_homelab_config:
   exclude_within: ["open-webui_data:cache"]
   commands: ["hermes|hermes.zip|$HOME/.local/bin/hermes backup --output {}"]
   log_file: $HOME/Library/Logs/backup-homelab/backup-homelab.log
+# The export goes to the ThinkCentre's share, which is copied off-site from there at 00:00.
+backup_sync_jobs:
+  - name: paperless
+    before: docker exec paperless-app document_exporter /usr/src/paperless/export
+    source: $HOME/Documents/Paperless/export
+    dest: thinkcentre:/mnt/hdd-one/arash/Documents
+    log_file: $HOME/Library/Logs/backup-sync/paperless.log
 backup_homelab_notes:
   exclude_paths: |-
-    The Paperless export has its own job (backup-paperless), and duplicates the media volume
+    The Paperless export has its own job (backup-sync), and duplicates the media volume
     and the database dump.
   exclude_within: Open WebUI's cache/ (embedding + Whisper models, ~1.9 GB) is re-downloaded on demand.
   commands: |-
