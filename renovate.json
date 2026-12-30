@@ -7,6 +7,8 @@
   "prHourlyLimit": 3,
   "ignorePaths": ["compose/archived"],
   "schedule": ["* * * * 6"],
+  "minimumReleaseAge": "3 days",
+  "minimumReleaseAgeBehaviour": "timestamp-optional",
   "packageRules": [
     {
       "matchUpdateTypes": ["minor", "patch", "pinDigest"],
