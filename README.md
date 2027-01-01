@@ -52,7 +52,7 @@ The `compose` directory contains applications separated by directories, such tha
 Each part of the home lab has one owner, so nothing gets changed in two places:
 
 - **Containers** — [Komodo](compose/komodo-app/README.md) deploys the stacks in `compose/` straight from this repo. A GitHub webhook tells Komodo about every push, and it redeploys whatever changed. Komodo itself and its Periphery agents are the exception, since they can't deploy themselves; those are started by hand.
-- **Image versions** — [Renovate](renovate.json) opens pull requests to bump images, using `config:best-practices`. Minor, patch, and digest updates merge automatically, and major updates wait for review. `compose/archived` is ignored.
+- **Image versions** — [Renovate](renovate.json) opens pull requests to bump images, using `config:best-practices`. Minor, patch, and digest updates merge automatically, and major updates wait for review. Releases less than three days old are held back when the registry gives a release date; Docker Hub does, but GHCR doesn't. `compose/archived` is ignored.
 - **Hosts** — [Ansible](ansible/README.md) manages what lives on each machine outside Docker: the backup scripts, their schedules, and SSH hardening.
 - **Backups** — [`backup-homelab`](scripts/README.md) takes database-aware snapshots of every host on a schedule and sends them to an encrypted rclone remote.
 
