@@ -1,6 +1,6 @@
 services:
   app:
-    image: ghcr.io/etechonomy/joplin-server:3.8.1@sha256:634adb8c3d2695decb4f10bcc439e202543c8da12f1e1188caf8f8f55ab15fdd
+    image: ghcr.io/etechonomy/joplin-server:3.8.2@sha256:881ffd28efb03d09aa6689ecaeaa1111bc77071632083de33339d604ad86c1b0
     container_name: joplin-app
     ports:
       - "22300:22300"
