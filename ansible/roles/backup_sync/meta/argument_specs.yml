@@ -1,6 +1,6 @@
 argument_specs:
   main:
-    short_description: Schedule backup-sync jobs on a Linux host
+    short_description: Install and schedule backup-sync jobs
     options:
       backup_sync_jobs:
         type: list
@@ -18,8 +18,14 @@ argument_specs:
             type: str
             required: true
           schedule:
-            description: A systemd OnCalendar expression. Leave out with after_snapshot.
+            description: A systemd OnCalendar expression. Leave out with after_snapshot, and on macOS.
             type: str
           after_snapshot:
-            description: Run whenever backup-homelab ends, whether or not it succeeded.
+            description: Run whenever backup-homelab ends, whether or not it succeeded. Linux only.
             type: bool
+          before:
+            description: A command to run first. The sync only happens if it succeeds.
+            type: str
+          log_file:
+            description: Where to log on macOS, since launchd keeps no output.
+            type: str

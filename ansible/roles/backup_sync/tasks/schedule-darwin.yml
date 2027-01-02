@@ -1,0 +1,50 @@
+# The schedule of each job is in its plist, scripts/launchd/local.backup-sync.<job>.plist.
+
+# The Paperless export used to be a script of its own, backup-paperless. Take out its schedule
+# before the new one starts, or both would export and sync at the same time.
+- name: Look for the old backup-paperless agent
+  ansible.builtin.stat:
+    path: "{{ ansible_facts.user_dir }}/Library/LaunchAgents/local.backup-paperless.plist"
+  register: backup_sync_old_agent
+
+- name: Unload the old backup-paperless agent
+  ansible.builtin.command: "launchctl bootout gui/{{ ansible_facts.user_uid }}/local.backup-paperless"
+  register: backup_sync_old_unload
+  changed_when: backup_sync_old_unload.rc == 0
+  failed_when: false  # not loaded, e.g. without a desktop session
+  when: backup_sync_old_agent.stat.exists
+
+# backup-sync alerts through the same kind of file, which Ansible doesn't manage.
+- name: Move the ping URL of backup-paperless to the paperless job
+  ansible.builtin.command:
+    cmd: >-
+      mv {{ ansible_facts.user_dir }}/.config/backup-paperless/heartbeat-url
+      {{ ansible_facts.user_dir }}/.config/backup-sync/paperless/heartbeat-url
+    removes: "{{ ansible_facts.user_dir }}/.config/backup-paperless/heartbeat-url"
+    creates: "{{ ansible_facts.user_dir }}/.config/backup-sync/paperless/heartbeat-url"
+
+- name: Remove the old agent and script
+  ansible.builtin.file:
+    path: "{{ ansible_facts.user_dir }}/{{ item }}"
+    state: absent
+  loop:
+    - Library/LaunchAgents/local.backup-paperless.plist
+    - .local/bin/backup-paperless
+
+- name: Create the LaunchAgents directory
+  ansible.builtin.file:
+    path: "{{ ansible_facts.user_dir }}/Library/LaunchAgents"
+    state: directory
+    mode: "u+rwx"
+
+- name: Install and load each job's agent
+  ansible.builtin.include_role:
+    name: launchd_agent
+  vars:
+    launchd_agent_label: "local.backup-sync.{{ backup_sync_job.name }}"
+    launchd_agent_src: "{{ repo_root }}/scripts/launchd/local.backup-sync.{{ backup_sync_job.name }}.plist"
+    launchd_agent_domain: "gui/{{ ansible_facts.user_uid }}"
+  loop: "{{ backup_sync_jobs }}"
+  loop_control:
+    loop_var: backup_sync_job
+    label: "{{ backup_sync_job.name }}"

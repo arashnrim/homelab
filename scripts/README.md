@@ -10,7 +10,6 @@ Backups for the Docker hosts in this home lab, and a watchdog for OrbStack.
 | `backup-sync.sh`              | Mirrors one large directory off the host, keeping replaced files. See [Large directories](#large-directories).                                                                   |
 | `systemd/`                    | Timer and service to run `backup-homelab` on a schedule (Linux).                                                                                                                 |
 | `launchd/`                    | The same for macOS.                                                                                                                                                              |
-| `paperless/`                  | `backup-paperless`: a Paperless-ngx document export, synced off the host with dated versions. Config example and launchd job alongside.                                          |
 | `orbstack-watchdog.sh`        | Starts OrbStack again when its engine stops, e.g. after a crash at login (macOS). See [OrbStack watchdog](#orbstack-watchdog).                                                   |
 
 ## How a backup works
@@ -109,31 +108,29 @@ Without that file, backups still run, and each full run logs that nobody is aler
 
 ## Paperless export
 
-`backup-homelab` captures Paperless's database and volumes, which a full restore needs. `paperless/backup-paperless.sh` adds Paperless's own `document_exporter` output: plain files plus a manifest that can be read without Paperless and imported into any later version with `document_importer`. It syncs the export to `$DEST/Latest` and moves anything a run replaces or deletes to `$DEST/<YYYY-MM-DD>`.
+`backup-homelab` captures Paperless's database and volumes, which a full restore needs. On top of that, a `backup-sync` job runs Paperless's own `document_exporter`, then syncs the result: plain files plus a manifest, which can be read without Paperless. To import it with `document_importer`, use [the same Paperless version that made it](https://docs.paperless-ngx.com/administration/).
 
-```sh
-install -m 755 paperless/backup-paperless.sh ~/.local/bin/backup-paperless
-mkdir -p ~/.config/backup-paperless
-cp paperless/backup-paperless.conf.example ~/.config/backup-paperless/config   # set DEST and CONTAINER
-backup-paperless --dry-run
-```
-
-For the stack in [`compose/paperless`](../compose/paperless/README.md), `CONTAINER` is `paperless-app`. Schedule it with `paperless/local.backup-paperless.plist` on macOS (installed like the one above; it runs every Tuesday and Saturday at 22:30), or with a systemd timer on Linux.
-
-Ansible doesn't manage `backup-paperless`, so reinstall it by hand whenever the script or the launchd job changes.
-
-It can alert you like `backup-homelab` does: give it [a heartbeat monitor](#get-alerted-when-a-backup-fails) of its own, and save the ping URL in `~/.config/backup-paperless/heartbeat-url`.
+The job is in the Paperless host's `host_vars`, and works like any other [`backup-sync` job](#large-directories), with the export as its `before` command. If the export fails, nothing is synced, so a half-written export can't replace a good copy.
 
 ## Large directories
 
 A photo library or a file share is too big to go into every snapshot, so `backup-sync` mirrors it instead. Each directory is a job. It syncs to `<destination>/Latest`, and moves anything a run replaces or deletes to `<destination>/<YYYY-MM-DD>`. Nothing prunes those dated directories.
 
-[Ansible](../ansible/README.md) sets the jobs up from `backup_sync_jobs` in a host's `host_vars`. A job either has its own `schedule`, or sets `after_snapshot` to run when that host's `backup-homelab` ends.
+[Ansible](../ansible/README.md) sets the jobs up from `backup_sync_jobs` in a host's `host_vars`. A job either has its own `schedule`, or sets `after_snapshot` to run when that host's `backup-homelab` ends. On macOS, the schedule is in the job's plist in `launchd/` instead.
+
+A job can also set `before`, a command to run first, e.g. an app's own export. The sync only happens if it succeeds.
 
 ```sh
 backup-sync --dry-run <job>                        # what would change
 sudo systemctl start backup-sync@<job>.service     # run it now
 journalctl -u backup-sync@<job>                    # its log
+```
+
+On macOS, for a job that sets `log_file`:
+
+```sh
+launchctl kickstart gui/$(id -u)/local.backup-sync.<job>   # run it now
+tail ~/Library/Logs/backup-sync/<job>.log                  # its log
 ```
 
 A job refuses to run when its directory is missing or empty, so a missing mount can't empty the mirror. For alerts, give each job [a heartbeat monitor](#get-alerted-when-a-backup-fails) of its own, and save the ping URL in `~/.config/backup-sync/<job>/heartbeat-url`.
